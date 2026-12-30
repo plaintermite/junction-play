@@ -1211,6 +1211,9 @@ K.laneArrows=(D,G,a)=>{
   for(const c of mine)if((c.def&&!j.off[c.key])||j.on[c.key])left++;if(!left)return K.err('A lane must keep at least one movement');
   j.phases=null;return{};
 };
+// The islands between the two directions at a roundabout, on one road or (no road given) on all of them.
+K.splitters=(D,G,a)=>{const j=juncOf(D,a.j),JN=G.juncs[a.j];if(!j||!JN||!JN.rb)return K.err('Traffic islands belong to a roundabout');const L=JN.arms.filter(q=>q.spl&&(!a.road||q.R.id===a.road));if(!L.length)return K.err('No room for a traffic island there');
+  j.arm=j.arm||{};for(const q of L){const X=j.arm[q.R.id]=j.arm[q.R.id]||{};if(a.on)delete X.nosp;else X.nosp=1;if(!Object.keys(X).length)delete j.arm[q.R.id]}if(!Object.keys(j.arm).length)delete j.arm;return{}};
 K.juncRule=(D,G,a)=>{const j=juncOf(D,a.j);if(!j)return K.err('No junction there');for(const k of['kc','ut','bikeEx','asb'])if(k in a){if(a[k])j[k]=true;else delete j[k]}
   if('offs'in a){if(a.offs)j.offs=round(clamp(a.offs,0,240));else delete j.offs}if('ut'in a)j.phases=null;return{}};
 // Signal coordination: this junction's cycle starts later than its neighbour's by the drive between them at the street's limit.
@@ -1273,7 +1276,7 @@ K.ttlStep=(D,G,a)=>{const j=juncOf(D,a.j),JN=G.juncs[a.j];if(!j||!JN||j.ctrl!=='
   else return K.err('Unknown step change');
   j.phases=ph;return{i:at,n:ph.length}};
 K.ops.ttlStep=K.ttlStep;
-Object.assign(K.ops,{laneArrows:K.laneArrows,juncRule:K.juncRule,coordinate:K.coordinate,ttl:K.ttl,pocketAlign:K.pocketAlign,roadRule:K.roadRule,laneRule:K.laneRule});
+Object.assign(K.ops,{laneArrows:K.laneArrows,juncRule:K.juncRule,splitters:K.splitters,coordinate:K.coordinate,ttl:K.ttl,pocketAlign:K.pocketAlign,roadRule:K.roadRule,laneRule:K.laneRule});
 /* ---------- Junction: road construction ----------
    The base network: draw a road, insert a node on one, join two roads at a node, delete a road, move a node, shape an alignment, reorder
    strips. Each is one kernel operation (one undo step). Everything else (surfaces, rows, rules, lanes, markings, routes) is rebuilt from
@@ -2499,7 +2502,7 @@ function juncShape(G,JN){
       const sg=A.end==='a'?1:-1,r=A.R.m;let c0=(A.cL+A.cR)/2,hw=0.5,pd=0;
       r.strips.forEach((st,q)=>{if(USE[st.use].drive&&st.dir&&abs(A.dAt[q+1]-A.dAt[q])>0.3){if(pd&&st.dir!==pd){const c=A.dAt[q]*sg;if(c>A.cL+2&&c<A.cR-2)c0=c}pd=st.dir}});
       r.strips.forEach((st,q)=>{if(USE[st.use].lvl&&st.use!=='walk'&&st.use!=='verge'){const c1=A.dAt[q]*sg,c2=A.dAt[q+1]*sg;if(abs(c2-c1)>0.3&&min(c1,c2)>A.cL&&max(c1,c2)<A.cR){c0=(c1+c2)/2;hw=max(0.5,abs(c2-c1)/2)}}});
-      if(JN.cyc)cycSplit(JN,A);else if(!A.closed&&A.cR-A.cL>6){const at=(t,c)=>add(add(J,mul(A.u,t)),mul(A.nR,c));JN.split.push([at(A.trim-0.4,c0-hw*0.3),at(A.trim-0.4,c0+hw*0.3),at(Ro+0.7,c0+hw),at(Ro+0.2,c0),at(Ro+0.7,c0-hw)])}
+      if(JN.cyc)cycSplit(JN,A);else if(!A.closed&&A.cR-A.cL>6){const at=(t,c)=>add(add(J,mul(A.u,t)),mul(A.nR,c));splitter(JN,A,[at(A.trim-0.4,c0-hw*0.3),at(A.trim-0.4,c0+hw*0.3),at(Ro+0.7,c0+hw),at(Ro+0.2,c0),at(Ro+0.7,c0-hw)])}
       return;
     }
     const cu=A!==B&&JN.m.cor&&JN.m.cor[C.key];
@@ -2670,13 +2673,12 @@ function cornerBands(JN,C,fp){
   while(S<min(SPLAY,cap)&&!fitsL(limit(S),T))S=min(cap,S+0.5);
   if(fitsL(limit(S),T)){pure();C.splay=S;C.prop=limit(S).slice();C.prop[0]=A.qR;C.prop[C.prop.length-1]=B.qL;return}
   while(S<min(SPLAYX,cap)&&!fitsL(limit(S),i=>min(T(i)-W(i),FMIN)))S=min(cap,S+0.5);
-  // constrained: each kerb point's bands are measured along its own normal, the footpath first from the limit, the nature strip with what is left
-  C.tight=true;C.splay=S;C.mode='back';const Lm=limit(S),bd=K.map((p,i)=>{const h=hit(i,Lm,0);return h==null?T(i):min(T(i),max(0,h))}),fw=i=>T(i)-W(i);
-  // (the distances are eased along the kerb so no band changes width abruptly where the limit begins to bite)
-  for(let q=0;q<3;q++)for(let i=1;i<n-1;i++)bd[i]=min(bd[i],(bd[i-1]+bd[i]+bd[i+1])/3+0.002);
-  const at=d=>unloop(K.map((p,i)=>add(p,mul(N[i],d(i)))),K);
-  C.back=at(i=>bd[i]);C.e1=at(i=>max(0,min(W(i),bd[i]-fw(i))));C.mid=at(i=>(max(0,min(W(i),bd[i]-fw(i)))+bd[i])/2);
-  C.prop=Lm.slice();C.prop[0]=A.qR;C.prop[C.prop.length-1]=B.qL;C.tl=RHO;
+  // constrained: the footpath follows the property line round the corner in one bend, at its own width, and the nature strip has what is
+  // left between it and the kerb. Where the kerb comes nearer than that, the footpath runs along it.
+  C.tight=true;C.splay=S;C.mode='back';const L0=S>0.05?roundCorners(line(0,0),S,1):line(0,0),cl=cumLen(L0),Lt=cl[L0.length-1],nb=max(8,ceil(Lt/0.35)),E1=[],BK=[],MD=[];
+  for(let i=0;i<=nb;i++){const u=i/nb,q=polyAt(L0,cl,u*Lt),p=[q[0],q[1]],t=[q[2],q[3]],v=i===0?mul(nA,-1):i===nb?mul(nB,-1):mul(rgt(t),-sg),fw=lerp(ta-wa,tb-wb,q5(u)),h=i&&i<nb?rayHit(p,v,K):null,d=h==null?fw:min(fw,h);
+    BK.push(p);E1.push(add(p,mul(v,d)));MD.push(add(p,mul(v,d/2)))}
+  C.back=BK;C.e1=E1;C.mid=MD;C.prop=C.back;C.tl=RHO;
   if(JN.rb)C.mid=C.mid.map(p=>{const d=dist(p,JN.p);return d<JN.rk+0.7?add(JN.p,mul(sub(p,JN.p),(JN.rk+0.7)/(d||1))):p});
 }
 // The corners of a line rounded off: each bend sharper than about 12 degrees becomes an arc that starts and ends tl metres from it
@@ -3416,6 +3418,8 @@ function cycFaces(G,JN){
       const m=(s.lo+s.hi)/2,p0=at(A.trim,s.lo),p1=at(A.trim,s.hi),g=min(0.4,(s.hi-s.lo)/3),x={Ar:A,o:sk||{raised:{mat:'grass'}},pL:p0,pR:p1};
       out.push({key:JN.id+'/cn'+k+s.st.id,poly:[p0,at(e(s.lo)+g,s.lo),at(e(s.lo+g),s.lo+g),at(e(m),m),at(e(s.hi-g),s.hi-g),at(e(s.hi)+g,s.hi),p1],JN,link:{a:x,b:x},t:Object.assign({id:'cn'+JN.id+k+s.st.id,auto:1},surfSet(sk?'island':'garden'),{n:'Separator nose'},sk?{mat:sk.raised.mat}:{})})}});
   return out}
+// The island between the way in and the way out at a roundabout. Every road that has room for one gets it, unless it is switched off there.
+function splitter(JN,A,poly){A.spl=1;const X=JN.m.arm&&JN.m.arm[A.R.id];if(X&&X.nosp)return;poly.road=A.R.id;JN.split.push(poly)}
 // the splitter between the way in and the way out, inside the cycle ring (a median or refuge outside it has its own end)
 function cycSplit(JN,A){
   let c0,hw;
@@ -3424,7 +3428,7 @@ function cycSplit(JN,A){
   {const sg=A.end==='a'?1:-1,q=A.R.m.strips.map((st,k)=>{const a=A.dAt[k]*sg,b=A.dAt[k+1]*sg;return{st,a:min(a,b),b:max(a,b)}}).filter(q=>q.b-q.a>0.2&&q.a>fa-0.05&&q.b<fb+0.05).sort((x,y)=>x.a-y.a);c0=null;hw=0.5;
     q.forEach((o,i)=>{const p=q[i-1];if(USE[o.st.use].lvl||o.st.use==='reserve'){if(i&&i<q.length-1){c0=(o.a+o.b)/2;hw=max(0.5,(o.b-o.a)/2)}}else if(c0==null&&p&&p.st.dir&&o.st.dir&&p.st.dir!==o.st.dir)c0=o.a});if(c0==null)return}
   const at=cycAt(JN,A),{R1}=JN.cyc,ro=JN.ro,med=hw>0.5,w1=max(hw,0.6),far=med?hw:0.25;
-  JN.split.push([at(R1-0.4,c0-far),at(R1-0.4,c0+far),at(ro+1.5,c0+w1),at(ro+1.1,c0),at(ro+1.5,c0-w1)]);
+  splitter(JN,A,[at(R1-0.4,c0-far),at(R1-0.4,c0+far),at(ro+1.5,c0+w1),at(ro+1.1,c0),at(ro+1.5,c0-w1)]);
 }
 // Riders' side of the network. In each direction the ring is a chain of pieces: over a street (x), past its cycleway (m), along a corner (c).
 function cycNet(G,JN,mk,link,cars){
@@ -4036,7 +4040,7 @@ function xStages(G,x){
   }
   close();
   // a roundabout splitter island is a refuge: people cross one direction at a time
-  if(x.JN&&x.JN.rb&&!x.JN.cyc&&x.JN.split.length){
+  if(x.JN&&x.JN.rb&&!x.JN.cyc&&x.JN.split.some(q=>q.road===R.id)){
     const out=[];
     for(const st of x.stages){const a=st.lanes.filter(l=>l.seg.lane.dir>0),b=st.lanes.filter(l=>l.seg.lane.dir<0);
       if(a.length&&b.length){const mid=(max.apply(null,a.map(l=>l.dc))+min.apply(null,b.map(l=>l.dc)))/2;
@@ -5795,7 +5799,7 @@ function costOf(){
     if(j.ctrl!==j0.ctrl)add(j.ctrl==='signals'?'Signal changes':'Signs',j.ctrl==='signals'?70:5);else if(JSON.stringify(j.phases||0)!==JSON.stringify(j0.phases||0)||!!j.pt!==!!j0.pt)add('Signal changes',10);
     if(JSON.stringify(j.prio)!==JSON.stringify(j0.prio))add('Signs',4);
     for(const k in j.rad||{})if((j0.rad||{})[k]!==j.rad[k])add('Kerb reconstruction',7);
-    add('Road markings',(j.asb&&!j0.asb?6:0)+4*Object.keys(j.hook||{}).filter(q=>!(j0.hook||{})[q]).length);if(j.pc&&!j0.pc)add('Kerb reconstruction',28);if(j.rl!==j0.rl&&j.type==='rb'&&j0.type==='rb')add('Roundabout construction',30);
+    add('Road markings',(j.asb&&!j0.asb?6:0)+4*Object.keys(j.hook||{}).filter(q=>!(j0.hook||{})[q]).length);if(j.pc&&!j0.pc)add('Kerb reconstruction',28);if(j.type==='rb'&&j0.type==='rb')add('Kerb reconstruction',6*D.roads.filter(r=>!!((j.arm||{})[r.id]||{}).nosp!==!!((j0.arm||{})[r.id]||{}).nosp).length);if(j.rl!==j0.rl&&j.type==='rb'&&j0.type==='rb')add('Roundabout construction',30);
     add('Signs',4*Object.keys(j.slip||{}).filter(q=>!(j0.slip||{})[q]).length);
     add('Road markings',(Object.keys(j.off||{}).length+Object.keys(j.on||{}).length)*1.5+(j.kc&&!j0.kc?4:0));if(j.div&&!j0.div)add('New medians',30);
   }
@@ -7031,7 +7035,11 @@ function renderStatic(){
       const kp=(Cn.kerb||[]).filter((p,i,a)=>!i||dist(p,a[i-1])>0.02);if(kp.length<2)continue;
       const z=shut.find(c=>dist(c,kp[0])<0.1||dist(c,kp[kp.length-1])<0.1);
       if(z){const far=dist(z,kp[0])>dist(z,kp[kp.length-1])?0:kp.length-1,q=kp[far],v=unit(sub(kp[far?far-1:1],q)),e=add(q,mul(v,dot(sub(z,q),v)+0.02)),out=dist(z,JN.p)>0.5?unit(sub(z,JN.p)):null;
-        if(out&&kp.every(p=>abs(crs(sub(p,q),v))<0.12)){const l=[q,e],n=[-v[1],v[0]],o=mul(n,(dot(n,out)>0?1:-1)*KERB.w/2);shade(l);KB.push(l.map(p=>add(p,o)));continue}}
+        if(out&&kp.every(p=>abs(crs(sub(p,q),v))<0.12)){const l=[q,e],n=[-v[1],v[0]],o=mul(n,(dot(n,out)>0?1:-1)*KERB.w/2);shade(l);KB.push(l.map(p=>add(p,o)));
+          // (a nature strip that ends at the opening is kerbed across its end too)
+          const Q=(Cn.A.closed?Cn.B:Cn.A).R,je=dist(Q.base[0],JN.p)<dist(Q.base[Q.n-1],JN.p)?0:Q.n-1,ke=Q.P.findIndex(P=>dist(P[je],q)<0.1);
+          if(ke>=0)for(const o1 of[-1,1]){const at=k=>Q.m.strips[o1<0?k-1:k];let k=ke;while(at(k)&&USE[at(k).use].lvl&&/grass|bed|mulch|soil/.test(at(k).fin||USE[at(k).use].fin||''))k+=o1;if(k!==ke)KB.push([add(q,o),Q.P[k][je]])}
+          continue}}
       shade(kp);
       if(Cn.kline)KB.push(Cn.kline);
       else{const mid=kp[kp.length>>1],q=offsetLine(kp,0.3),inw=dist(q[q.length>>1],JN.p)<dist(mid,JN.p)?1:-1;KB.push(offsetLine(kp,-inw*KERB.w/2))}
@@ -8673,8 +8681,8 @@ function buildCtx(){
       const bo=juncDevs(j.id),keep=()=>{A.sel={t:'junc',j:j.id};refreshUI()},gr=bo.length&&bo.every(d=>d.fin==='grass');
       it.push({l:'Kerb build-outs',a:!!bo.length,on:()=>{edit(()=>juncBuildout(JN,!bo.length));keep()}});
       if(bo.length)it.push({l:gr?'Planted':'Paved',on:()=>{edit(()=>{for(const d of bo)devPave(d.g,gr)});keep()}});it.push({sep:1})}
-    if(A.mode==='build')it.push({txt:'Junction'},{l:'Standard',a:!JN.rb,on:()=>edit(()=>{j.type='std'})},{l:'Roundabout',a:JN.rb,on:()=>edit(()=>{j.type='rb';j.ri=j.ri||7;j.rw=j.rw||6})}),JN.rb&&JN.arms.some(q=>cycSide(q,true)||cycSide(q,false))&&it.push({l:'Cycle ring',a:!!JN.cyc,on:()=>edit(()=>{j.pc=!j.pc})}),it.push({sep:1},{l:'Shape it',on:()=>KT.open('node')},{l:'Lane connections',on:()=>{KT.tool='connector';KT.open('traffic')}});
-    else if(A.mode==='node')it.push({l:'Reset corners',on:()=>edit(()=>{j.rad={}})},{l:'Reset road ends',on:()=>KT.run('armReset',{j:j.id})},{sep:1},{txt:JN.rb?'Drag the ring handles':'Drag a corner for its radius, an arm dot for its end offset'});
+    if(A.mode==='build')it.push({txt:'Junction'},{l:'Standard',a:!JN.rb,on:()=>edit(()=>{j.type='std'})},{l:'Roundabout',a:JN.rb,on:()=>edit(()=>{j.type='rb';j.ri=j.ri||7;j.rw=j.rw||6})}),JN.rb&&JN.arms.some(q=>cycSide(q,true)||cycSide(q,false))&&it.push({l:'Cycle ring',a:!!JN.cyc,on:()=>edit(()=>{j.pc=!j.pc})}),JN.rb&&JN.arms.some(q=>q.spl)&&it.push({l:'Traffic islands',a:!!JN.split.length,on:()=>KT.run('splitters',{j:j.id,on:!JN.split.length})}),it.push({sep:1},{l:'Shape it',on:()=>KT.open('node')},{l:'Lane connections',on:()=>{KT.tool='connector';KT.open('traffic')}});
+    else if(A.mode==='node')JN.rb&&JN.arms.some(q=>q.spl)&&it.push({l:'Traffic islands',a:!!JN.split.length,on:()=>{KT.run('splitters',{j:j.id,on:!JN.split.length});KT.panel()}},{sep:1}),it.push({l:'Reset corners',on:()=>edit(()=>{j.rad={}})},{l:'Reset road ends',on:()=>KT.run('armReset',{j:j.id})},{sep:1},{txt:JN.rb?'Drag the ring handles':'Drag a corner for its radius, an arm dot for its end offset'});
     else it.push({l:'Reset connections',on:()=>edit(()=>{j.off={};j.on={}})},{sep:1},{txt:sel.lane?'Tap a dot on an exit lane to allow or remove that connection':'Tap a coloured lane dot, then its exit lanes'});
     return it;
   }
@@ -9541,7 +9549,12 @@ KT.pEdge=(B,sel)=>{const R=A.G.roads[sel.road],e=R&&R.m.edges.find(x=>x.id===sel
 KT.ENDCOL=['#e0483c','#3f7fd6','#6cbf3a','#ef9a2e','#8e5bc7','#55b8e6','#e77fb6','#2fb5a6'];
 KT.pJunc=(B,sel)=>{
   const JN=A.G.juncs[sel.j];if(!JN)return;const j=JN.m,arms=JN.arms,nm=Q=>Q.R.m.name||Q.R.id;
-  if(JN.rb){B.appendChild(KT.rowEl('Node type',KT.sel2([['rb','Roundabout'],['std','Custom']],'rb',v=>{if(v==='std')edit(()=>{j.type='std'});refreshUI()})));B.appendChild(KT.prec());B.appendChild(KT.rowEl('Island radius',KT.num(JN.ri,'m',KT.snap,v=>{edit(()=>{j.ri=clamp(v,1,20)});KT.panel()})));B.appendChild(KT.rowEl('Ring width',KT.num(JN.rw,'m',KT.snap,v=>{edit(()=>{j.rw=clamp(v,3.5,12)});KT.panel()})));return}
+  if(JN.rb){B.appendChild(KT.rowEl('Node type',KT.sel2([['rb','Roundabout'],['std','Custom']],'rb',v=>{if(v==='std')edit(()=>{j.type='std'});refreshUI()})));B.appendChild(KT.prec());B.appendChild(KT.rowEl('Island radius',KT.num(JN.ri,'m',KT.snap,v=>{edit(()=>{j.ri=clamp(v,1,20)});KT.panel()})));B.appendChild(KT.rowEl('Ring width',KT.num(JN.rw,'m',KT.snap,v=>{edit(()=>{j.rw=clamp(v,3.5,12)});KT.panel()})));
+    // the island between the way in and the way out: all of them, or road by road
+    const sp=arms.filter(q=>q.spl),has=q=>JN.split.some(z=>z.road===q.R.id),set=(road,v)=>{KT.run('splitters',{j:j.id,road,on:v==='1'});KT.panel()},on=sp.filter(has).length,yn=[['1','Island'],['0','None']];
+    if(sp.length){B.appendChild(KT.rowEl('Traffic islands',KT.sel2((on&&on<sp.length?[['m','Mixed']]:[]).concat([['1','On every road'],['0','None']]),on?(on<sp.length?'m':'1'):'0',v=>{if(v!=='m')set(null,v)})));
+      for(const q of sp)B.appendChild(KT.rowEl(legDir(q).replace(/^./,c=>c.toUpperCase())+(q.R.m.name?' · '+q.R.m.name:''),KT.sel2(yn,has(q)?'1':'0',v=>set(q.R.id,v))))}
+    return}
   const setArm=(Ar,a)=>K.ops.armSet(A.D,A.G,Object.assign({j:j.id,road:Ar.R.id},a)),all=(fn)=>{let err=null;const ok=edit(()=>{for(const Ar of arms){const o=fn(Ar);if(o&&o.err){err=o.err;return false}}});if(err)toast(err);KT.panel()};
   const free=JN.corners.some(C=>C.cus),opp=Ar=>arms.filter(q=>q!==Ar).sort((a,b)=>dot(a.u,Ar.u)-dot(b.u,Ar.u))[0];
   // header: the reference's buttons, in its order
@@ -10394,7 +10407,7 @@ CS.tray=()=>{const w=el('div','xs'),R=A.G.roads[CS.road],tot=CS.st.reduce((t,q)=
   return w};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.6b00c3f',reg:null};
+const APP={v:'1.0',build:'2026-12-30.17c0666',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
