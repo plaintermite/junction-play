@@ -1,5 +1,5 @@
 // Junction offline cache. The build stamp below changes with every published build, which is how a device learns there is an update.
-const BUILD='2026-12-30.a95b898',CACHE='junction-'+BUILD,FILES=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
+const BUILD='2026-12-30.411d28d',CACHE='junction-'+BUILD,FILES=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
 // a new build waits until the player chooses to update; the old one keeps running, and its cache is only dropped once the new one is in charge
 self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});

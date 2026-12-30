@@ -1430,11 +1430,21 @@ K.nodeInsert=(D,G,a)=>{
 };
 // Take a node away. A Middle node leaves no trace; a crossing it carried goes with it. The cross-section and alignment stay as shaped.
 K.nodeRemove=(D,G,a)=>{const r=roadOf(D,a.road),nd=K.nodeOf(D,a);if(!nd)return K.err('No node there');
-  if(nd.x&&D.mk)D.mk.fills=D.mk.fills.filter(f=>f.id!==nd.x);r.nodes=r.nodes.filter(n=>n!==nd);if(!r.nodes.length)delete r.nodes;return{}};
+  if(nd.x&&D.mk)D.mk.fills=D.mk.fills.filter(f=>f.id!==nd.x&&f.xn!==nd.id);for(const dv of(D.devs||[]).filter(d=>d.x===nd.id)){for(const e of r.edges)e.n=e.n.filter(n=>n.g!==dv.g);D.devs=D.devs.filter(d=>d!==dv)}r.nodes=r.nodes.filter(n=>n!==nd);if(!r.nodes.length)delete r.nodes;return{}};
 // Slide a node along its road.
 K.nodeSlide=(D,G,a)=>{const r=roadOf(D,a.road),R=G.roads[a.road],nd=K.nodeOf(D,a);if(!nd||!R)return K.err('No node there');const s=f2(clamp(a.s,R.sA+NODE_GAP,R.sB-NODE_GAP));
   if(r.nodes.some(n=>n!==nd&&abs(n.s-s)<NODE_GAP))return K.err('Nodes sit at least '+NODE_GAP+' m apart');
   if(nd.x&&D.mk){const f=D.mk.fills.find(q=>q.id===nd.x);if(f&&f.band){const h=(f.band.s1-f.band.s0)/2;f.band.s0=f2(s-h);f.band.s1=f2(s+h)}}
+  // the build-outs and humps that belong to the crossing travel with it
+  {const dl=s-nd.s,gs=new Set((D.devs||[]).filter(d=>d.x===nd.id).map(d=>d.g)),mv=[];for(const e of r.edges)for(const n of e.n)if(n.g&&gs.has(n.g))mv.push(n);
+    const hs=D.mk?D.mk.fills.filter(f=>f.xn===nd.id&&f.band):[];
+    if(mv.some(n=>n.s+dl<1||n.s+dl>R.L-1)||hs.some(f=>f.band.s0+dl<R.sA||f.band.s1+dl>R.sB))return K.err('No room to slide the crossing that far with its build-outs and humps');
+    for(const n of mv)n.s=f2(n.s+dl);for(const e of r.edges)e.n.sort((p,q)=>p.s-q.s);for(const f of hs){f.band.s0=f2(f.band.s0+dl);f.band.s1=f2(f.band.s1+dl)}}
+  // where the cross-section changes at this node (a stretch set to its own width), the change and its taper go with the node
+  {const dl=s-nd.s,mv=new Set();for(const e of r.edges)e.n.forEach((n,i)=>{if(n.g||abs(n.s-nd.s)>0.011||n.s<0.01)return;mv.add(n);const p=e.n[i-1],q=e.n[i+1],sp=p&&abs(p.d-n.d)>0.02,sq=q&&abs(q.d-n.d)>0.02;
+      if(sp&&!sq&&p.s>0.01&&!p.g)mv.add(p);else if(sq&&!sp&&!q.g)mv.add(q)});
+    if(mv.size){for(const e of r.edges){const o=e.n.map(n=>mv.has(n)?n.s+dl:n.s);for(let i=1;i<o.length;i++)if(o[i]<o[i-1]+0.2)return K.err('No room to slide the node that far: another change of width is in the way');if(o.some(x=>x<0||x>R.L))return K.err('No room to slide the node that far')}
+      for(const n of mv)n.s=f2(n.s+dl)}}
   nd.s=s;r.nodes.sort((p,q)=>p.s-q.s);return{}};
 // Choose a node's style. Middle: the road runs straight through (an alignment point or crossing at the node is removed).
 // Bend: the node becomes a point of the alignment, to be dragged. Stretch: a place where the cross-section changes (see segWidth).
@@ -1455,11 +1465,17 @@ K.nodeStyleSet=(D,G,a)=>{const r=roadOf(D,a.road),R=G.roads[a.road],nd=K.nodeOf(
 // growth goes: 'left', 'right' or both sides ('sym'). On a fixed reserve the neighbouring nature strip gives way.
 K.segWidth=(D,G,a)=>{
   const h=K.host(D,G,a);if(!h||!h.R)return K.err('No strip there');const{r,k,R,L}=h;let s0=f2(max(0,min(a.s0,a.s1))),s1=f2(min(L,max(a.s0,a.s1)));if(s1-s0<2)return K.err('That stretch is too short');
-  const sm=(s0+s1)/2,d=r.edges.map(e=>edgeD(e,sm)),ne=r.edges.length,w0=d[k+1]-d[k],dw=f2(a.width-w0);if(a.width<0.3)return K.err('A strip cannot be narrower than 0.3 m');if(abs(dw)<0.005)return{};
+  const sm=(s0+s1)/2,d=r.edges.map(e=>edgeD(e,sm)),ne=r.edges.length,w0=d[k+1]-d[k],dw=f2(a.width-w0);if(a.width<0.3&&!(a.zero&&a.width===0))return K.err('A strip cannot be narrower than 0.3 m');if(abs(dw)<0.005)return{};
   const fx=RESERVE.fixed,fl=a.align==='left'?1:a.align==='right'?0:fx&&k===0?0:fx&&k===ne-2?1:0.5,T=clamp(a.taper==null?max(4,abs(dw)*4):a.taper,0.5,60),tt=a.curve==='l'?'l':'s';
   if(dw>0&&fx){let room=0;r.strips.forEach((st,q)=>{if(st.use==='verge')room+=max(0,d[q+1]-d[q])});if(dw>room+0.005)return K.err('Only '+room.toFixed(1)+' m is left to widen into here')}
   if(s0<0.02)s0=0;if(s1>L-0.02)s1=L;
   const mv=(e,dl)=>edgeShift(D,e,s0,s1,dl,T,L,tt,tt),soak=q=>fx&&r.strips[q].use==='verge';
+  // hold: only the boundary on the chosen side moves and the strip beyond it takes the difference (a parking lane given up to the kerb)
+  if(a.hold&&(a.align==='left'||a.align==='right')){const lf=a.align==='left',e=r.edges[lf?k:k+1],tgt=f2(lf?d[k+1]-a.width:d[k]+a.width),old=x=>f2(edgeD(e,x));
+    // the line is set, not shifted: where the stretch next door already stands at the same line the two join flat, with no taper between them
+    const fa=s0<=0.02||abs(edgeD(e,s0-0.3)-tgt)<0.05,fb=s1>=L-0.02||abs(edgeD(e,s1+0.3)-tgt)<0.05,p0=fa?s0:max(0,s0-T),p1=fb?s1:min(L,s1+T),o0=old(p0),o1=old(p1),nn=(x,v)=>({id:K.id(D,'n'),s:f2(x),d:v,t:tt});
+    e.n=e.n.filter(n=>n.s<p0-0.005||n.s>p1+0.005);if(!fa)e.n.push(nn(p0,o0));e.n.push(nn(s0,tgt),nn(s1,tgt));if(!fb)e.n.push(nn(p1,o1));e.n.sort((x,y)=>x.s-y.s);
+    if(e.n[0].s>0.005)e.n.unshift(nn(0,e.n[0].d));return{}}
   let rem=dw*fl;for(let i=k;i>=(fx?1:0)&&abs(rem)>0.004;i--){mv(r.edges[i],-rem);if(i>0&&soak(i-1))rem=dw>0?max(0,rem-max(0,d[i]-d[i-1])):0}
   rem=dw*(1-fl);for(let i=k+1;i<ne-(fx?1:0)&&abs(rem)>0.004;i++){mv(r.edges[i],rem);if(i<ne-1&&soak(i))rem=dw>0?max(0,rem-max(0,d[i+1]-d[i])):0}
   return{};
@@ -2096,8 +2112,10 @@ function sampleRoad(G,R){
   // (a widening, a taper) no strip narrows and none takes from another: the outer lines move out by what the slope requires.
   if(ne>=3)for(const sd of[0,1]){const st=r.strips,ns=st.length;let c=0;while(c<ns&&USE[st[sd?ns-1-c:c].use].lvl)c++;if(!c||c===ns)continue;
     const ek=sd?ne-1-c:c,sg=sd?1:-1,Dk=R.D[ek],f=new Float64Array(n);let any=false;
+    // A kerb built out or set back on its own (a build-out, an indented bay) moves nothing behind it: the strip beside it takes the
+    // difference and the lines behind stay where they are, so the slope that counts is the smaller of the kerb's and the line behind it.
     // (the slope is read from the kerb's own line over 0.8 m, one-sided at the road's two ends, so two roads joined end to end agree there; a step is not a slope)
-    for(let j=0;j<n;j++){const a=max(0,S[j]-0.4),b=min(R.L,S[j]+0.4),m=b-a>1e-6?clamp((edgeD(r.edges[ek],b)-edgeD(r.edges[ek],a))/(b-a),-0.7,0.7):0;f[j]=sqrt(1+m*m);if(f[j]>1.0015)any=true}
+    for(let j=0;j<n;j++){const a=max(0,S[j]-0.4),b=min(R.L,S[j]+0.4),mk=b-a>1e-6?clamp((edgeD(r.edges[ek],b)-edgeD(r.edges[ek],a))/(b-a),-0.7,0.7):0,mb=b-a>1e-6?(edgeD(r.edges[ek+sg],b)-edgeD(r.edges[ek+sg],a))/(b-a):0,m=abs(mb)<abs(mk)?mb:mk;f[j]=sqrt(1+m*m);if(f[j]>1.0015)any=true}
     // where this road carries on into another through a transition node, both roads use one slope at the node (the mean of the
     // two kerbs' slopes there), reached over the last 3 m, so their strips still meet at one width and their outer lines at one point
     for(const E of['a','b']){const jid=r[E].j;if(!jid||!r.edges.some(e=>e._m&&e._m[E]))continue;const q=G.D.roads.find(x=>x!==r&&(x.a.j===jid||x.b.j===jid));if(!q)continue;
@@ -5182,7 +5200,7 @@ const A={D:null,base:null,def:null,G:null,sim:null,mode:'view',sub:'areas',sel:n
 const SF=()=>A.mode==='mark'||A.mode==='traffic';              // the two homes of what used to be Surface
 function rebuild(light){
   if(typeof DAY!=='undefined'&&A.base){A.base.hour=DAY.t;A.tsig=timedSig(A.D,DAY.t)}
-  A.G=buildGeo(A.D,A.base);buildNet(A.G);
+  devSync(A.D);A.G=buildGeo(A.D,A.base);buildNet(A.G);
   if(!light&&A.sim)A.sim.bind(A.G);
   if(typeof renderAll==='function')renderAll();
 }
@@ -5356,9 +5374,57 @@ function opWidth(R,k,dw){
 
 /* ---------- presets: traffic calming, safety, public transport ---------- */
 const band=(l,n,use,only)=>surfBand(l.R,round(l.s-n/2),n,use,only);
+// A crossing placed on a road stands on a node of that road: the node is where the crossing is picked up, slid along the street
+// and given its build-outs, humps and signals, and the road either side of it is a stretch of its own.
+function xNode(l,o){if(!o||!o.id||!l.R)return o;const f=A.D.mk.fills.find(q=>q.id===o.id),r=roadOf(A.D,l.R.id);if(!f||!f.band||!r)return o;const s=f2((f.band.s0+f.band.s1)/2);
+  let nd=K.nodes(r).find(n=>abs(n.s-s)<NODE_GAP);if(!nd){const q=K.nodeInsert(A.D,A.G,{road:r.id,s});if(!q.err)nd=K.nodeOf(A.D,q)}if(nd)nd.x=o.id;return o}
+const xband=(l,n,use)=>xNode(l,band(l,n,use));
+// what a crossing node carries besides the crossing: its kerb build-outs (a kerb device) and the humps before and after it (surfaces)
+function xParts(nd){const D=A.D;return{dev:(D.devs||[]).find(d=>d.x===nd.id)||null,fill:D.mk?D.mk.fills.find(f=>f.id===nd.x)||null:null,hump:sd=>D.mk?D.mk.fills.find(f=>f.xn===nd.id&&f.xs===sd)||null:null}}
+function xBuildout(road,nd,on){const R=A.G.roads[road],P=xParts(nd);if(!R)return;
+  if(!on){if(P.dev)edit(()=>removeDevice(P.dev.g));return}
+  if(!P.dev)runPreset('buildout',locate(A.G,ptAt(R,nd.s,0)))}
+function xHump(road,nd,sd,on){const R=A.G.roads[road],P=xParts(nd),h=P.hump(sd);if(!R)return;
+  if(!on){if(h)edit(()=>{A.D.mk.fills=A.D.mk.fills.filter(f=>f!==h)});return}
+  if(h)return;const dv=P.dev,ext=dv?devNodes(dv.g).reduce((m,n)=>max(m,abs(n.s-nd.s)),0):2,s=nd.s+sd*(ext+4.5);
+  if(s<R.sA+3||s>R.sB-3)return toast('No room for a hump on that side');
+  let res=null;edit(()=>{res=K.calm(A.D,A.G,'C01',Object.assign(locate(A.G,ptAt(R,s,0)),{p:ptAt(R,s,0)}));if(!res||res.err){toast(res&&res.err||'No room for a hump there');return false}const f=A.D.mk.fills.find(q=>q.id===res.id);if(f){f.xn=nd.id;f.xs=sd}})}
+function xSignals(nd,on){const f=xParts(nd).fill;if(!f)return;KT.run('mkSetFill',{id:f.id,set:on?Object.assign({n:SURF.sigx.n},SURF.sigx.set):Object.assign({n:SURF.zebra.n,x:null},SURF.zebra.set)})}
+// A build-out is paved or planted. Paved, the ground between the old kerb line and the footpath is a walking surface (it counts as
+// footpath); the surface belongs to the device and follows it when it is moved, stretched or removed.
+function devPave(g,on){const D=A.D,dv=(D.devs||[]).find(d=>d.g===g);if(!dv)return;const r=roadOf(D,dv.road);if(!r)return;K.ensure(D);
+  D.mk.fills=D.mk.fills.filter(f=>f.g!==g);dv.fin=on?'concrete':'grass';if(!on)return;
+  r.edges.forEach((e,i)=>{if(!e.n.some(n=>n.g===g))return;const out=[i-1,i].filter(k=>k>=0&&k<r.strips.length&&USE[r.strips[k].use].lvl)[0];if(out==null)return;
+    const ns=e.n.filter(n=>n.g===g),s0=Math.min.apply(null,ns.map(n=>n.s)),s1=Math.max.apply(null,ns.map(n=>n.s)),o=K.mkAddFill(D,A.G,{band:{road:r.id,a:r.strips[out].id,b:r.strips[out].id,s0,s1}});
+    if(o&&!o.err){K.mkSetFill(D,A.G,{id:o.id,set:{mat:'concrete',walk:1,n:'Paved build-out'}});const f=D.mk.fills.find(q=>q.id===o.id);if(f)f.g=g}})}
+// the surfaces a device owns run exactly as far as the device does
+// A crossing on a node brings its own way to the kerb: where grass lies between the footpath and the kerb, the crossing's width of it is
+// paved (a walking surface that belongs to the crossing and goes where it goes). A paved build-out there already is that way.
+function xLandings(D){if(!D.mk)return;const want={};
+  for(const r of D.roads)for(const nd of K.nodes(r)){const f=nd.x&&D.mk.fills.find(q=>q.id===nd.x);if(!f||!f.band)continue;
+    const w=k=>edgeD(r.edges[k+1],nd.s)-edgeD(r.edges[k],nd.s),ns=r.strips.length;
+    for(const sd of[0,1])for(let c=0;c<ns;c++){const k=sd?ns-1-c:c,st=r.strips[k];if(!USE[st.use].lvl)break;if(st.use==='walk'||w(k)<0.05||!/grass|bed|mulch|soil/.test(st.fin||USE[st.use].fin||''))continue;
+      const cov=x=>D.mk.fills.some(q=>(q.g||q.sg)&&q.walk&&q.band&&q.band.road===r.id&&q.band.a===st.id&&q.band.s0<=x&&q.band.s1>=x);if(cov(f.band.s0+0.1)&&cov(f.band.s1-0.1))continue;
+      want[nd.id+'/'+st.id]={road:r.id,a:st.id,b:st.id,s0:f.band.s0,s1:f.band.s1,xn:nd.id}}}
+  D.mk.fills=D.mk.fills.filter(f=>!f.xl||want[f.xl]);
+  for(const key in want){const b=want[key];let f=D.mk.fills.find(q=>q.xl===key);
+    if(!f){f=Object.assign({id:K.id(D,'mf'),band:{road:b.road,a:b.a,b:b.b,s0:b.s0,s1:b.s1}},FILL0(),{mat:'concrete',walk:1,n:'Crossing landing',xl:key});D.mk.fills.push(f)}
+    f.band.s0=b.s0;f.band.s1=b.s1}}
+// The stretch of a road a tap falls in: from the node before it to the node after it (or the road's end). Null on a road with no nodes.
+function stretchAt(R,s){const nds=K.nodes(R.m);if(!nds.length)return null;let s0=0,s1=R.L,na=null,nb=null;for(const n of nds){if(n.s<=s){s0=n.s;na=n.id}else{s1=n.s;nb=n.id;break}}return{s0,s1,na,nb}}
+// One stretch of a strip given its own finish: a surface on that strip from node to node, which stays between its two nodes when they
+// are slid and goes when one of them is removed. The strip's own finish there takes the surface away again.
+function segFill(D,R,st,sg){return D.mk?D.mk.fills.find(f=>f.sg===st.id&&f.band&&f.band.road===R.id&&(f.sn||[])[0]===sg.na&&(f.sn||[])[1]===sg.nb)||null:null}
+function segFinish(R,st,sg,fin){const D=A.D;K.ensure(D);const cur=segFill(D,R,st,sg);if(cur)D.mk.fills=D.mk.fills.filter(f=>f!==cur);
+  if(fin===(st.fin||USE[st.use].fin))return;const o=K.mkAddFill(D,A.G,{band:{road:R.id,a:st.id,b:st.id,s0:sg.s0,s1:sg.s1}});if(!o||o.err)return toast(o&&o.err||'That stretch cannot take a finish');
+  const hard=!/grass|bed|mulch|soil|gravel/.test(fin);K.mkSetFill(D,A.G,{id:o.id,set:{mat:fin,n:FIN[fin],walk:USE[st.use].lvl&&st.use!=='walk'&&hard?1:0}});const f=D.mk.fills.find(q=>q.id===o.id);f.sg=st.id;f.sn=[sg.na,sg.nb]}
+function segSync(D){if(!D.mk||!D.mk.fills.some(f=>f.sg))return;D.mk.fills=D.mk.fills.filter(f=>{if(!f.sg)return true;const r=roadOf(D,f.band.road);if(!r||!r.strips.some(s=>s.id===f.sg))return false;
+    const at=id=>id==null?null:K.nodes(r).find(n=>n.id===id),a=at(f.sn[0]),b=at(f.sn[1]);if((f.sn[0]!=null&&!a)||(f.sn[1]!=null&&!b))return false;if(a)f.band.s0=a.s;if(b)f.band.s1=b.s;return f.band.s1-f.band.s0>0.2})}
+function devSync(D){segSync(D);xLandings(D);if(!D.mk||!D.mk.fills.some(f=>f.g))return;const ext={};for(const r of D.roads)for(const e of r.edges)for(const n of e.n)if(n.g){const x=ext[n.g]=ext[n.g]||[1e9,-1e9];x[0]=min(x[0],n.s);x[1]=max(x[1],n.s)}
+  D.mk.fills=D.mk.fills.filter(f=>!f.g||ext[f.g]);for(const f of D.mk.fills)if(f.g&&f.band){f.band.s0=f2(ext[f.g][0]);f.band.s1=f2(ext[f.g][1])}xLandings(D)}
 function clampS(R,s,pad){const lk=lockOf(R);return clamp(s,lk[0]+pad,lk[1]-pad)}
 const PRESETS=[
- {id:'rzebra',n:'Raised crossing',g:'Vertical',on:'road',run(l){band(l,4,'rzebra')}},
+ {id:'rzebra',n:'Raised crossing',g:'Vertical',on:'road',run(l){xband(l,4,'rzebra')}},
  {id:'rentry',n:'Raised side-road entry',g:'Vertical',on:'road',run(l){
     const R=l.R,[c0,c1]=cellRange(R),atA=R.m.a.j&&(l.s-R.sA<R.sB-l.s||!R.m.b.j);let ci=atA?c0:c1;
     ci=atA?ceil(R.sA):floor(R.sB)-4;
@@ -5367,8 +5433,8 @@ const PRESETS=[
     // the footpath carries straight across the side-street mouth at footpath level: drivers cross it at walking pace and give way
     const R=l.R,atA=R.m.a.j&&(l.s-R.sA<R.sB-l.s||!R.m.b.j);if(!(atA?R.m.a.j:R.m.b.j))return toast('A continuous footpath goes across a side-street entry');
     surfBand(R,atA?ceil(R.sA):floor(R.sB)-5,5,'cfoot')}},
- {id:'zebra',n:'Zebra crossing',g:'Crossings',on:'road',run(l){band(l,4,'zebra')}},
- {id:'sigx',n:'Signal crossing',g:'Crossings',on:'road',run(l){band(l,4,'sigx')}},
+ {id:'zebra',n:'Zebra crossing',g:'Crossings',on:'road',run(l){xband(l,4,'zebra')}},
+ {id:'sigx',n:'Signal crossing',g:'Crossings',on:'road',run(l){xband(l,4,'sigx')}},
  {id:'refuge',n:'Refuge island crossing',g:'Crossings',on:'road',run(l){
     const R=l.R,D=A.D,c=centreEdge(R,l.s);if(!c||c.oneWay)return toast('A refuge needs traffic in both directions here');
     const sc=round(l.s);
@@ -5567,13 +5633,16 @@ function repeatAlong(R,k,type,sp){
 const GEOMDEV={buildout:1,pinch:1,chicane:1,chicane2:1,cisland:1,refuge:1,busbay:1,boarder:1,floating:1,pocket:1,kturn:1,slip:1};
 function runDevice(p,l){
   if(!GEOMDEV[p.id])return p.run(l);
-  const D=A.D,seen=new Set();for(const r of D.roads)for(const e of r.edges)for(const n of e.n)seen.add(n);
+  const D=A.D,seen=new Set(),made=[];for(const r of D.roads)for(const e of r.edges)for(const n of e.n)seen.add(n);
   const out=p.run(l);
   // chicanes are several build-outs: each kerb's cluster of nodes is its own device, so every build-out can be moved separately
   const multi=/^(chicane|chicane2|pinch)$/.test(p.id);
   for(const r of D.roads){const per=multi?r.edges.map(e=>[e]):[r.edges];
     for(const es of per){const fresh=[];for(const e of es)for(const n of e.n)if(!seen.has(n)&&!n.g)fresh.push(n);if(!fresh.length)continue;
-      fresh.sort((a,b)=>a.s-b.s);let cur=null,last=-1e9;for(const n of fresh){if(!cur||(multi&&n.s-last>10)){cur='G'+(D.uid++);(D.devs=D.devs||[]).push({g:cur,n:p.n,road:r.id})}n.g=cur;last=n.s}}}
+      fresh.sort((a,b)=>a.s-b.s);let cur=null,last=-1e9;for(const n of fresh){if(!cur||(multi&&n.s-last>10)){cur='G'+(D.uid++);(D.devs=D.devs||[]).push({g:cur,n:p.n,road:r.id});made.push(cur)}n.g=cur;last=n.s}}}
+  // a build-out is paved as made, and one placed at a crossing belongs to that crossing's node
+  if(p.id==='buildout')for(const g of made){const dv=D.devs.find(d=>d.g===g),r=roadOf(D,dv.road),ns=devNodes(g),s0=Math.min.apply(null,ns.map(n=>n.s)),s1=Math.max.apply(null,ns.map(n=>n.s));
+    const nd=K.nodes(r).find(n=>n.x&&n.s>s0&&n.s<s1&&!D.devs.some(d=>d.x===n.id));if(nd)dv.x=nd.id;devPave(g,true)}
   return out;
 }
 function devNodes(g){const out=[];for(const r of A.D.roads)for(const e of r.edges)for(const n of e.n)if(n.g===g)out.push(n);return out}
@@ -6163,10 +6232,12 @@ function renderOverlay(){
     if(sel&&sel.t==='strip'){
       const R=G.roads[sel.road],kk=R?stripIx(R.m,sel.strip):-1;
       if(kk>=0){
-        s+='<path d="'+pth(stripPoly(R,kk),1)+'" class="o-sel"/>';
+        const sg=stretchAt(R,sel.s);   // on a road with nodes, the strip in hand is the stretch between the two nodes either side of the tap
+        s+='<path d="'+pth(sg?stripPoly(R,kk,jOf(R,max(R.sA,sg.s0)),jOf(R,min(R.sB,sg.s1))):stripPoly(R,kk),1)+'" class="o-sel"/>';
         const j=jNear(R,clamp(sel.s,R.sA,R.sB));
         for(const e of[kk,kk+1]){const p=R.P[e][j];s+=dot(p,9,'o-hw');H({t:'edge',p,r:20,road:R.id,edge:R.m.edges[e].id,s:R.S[j]})}
-        {const x=stripExtent(R,kk);for(const[st,en]of[[x.a,-1],[x.b,1]]){const jj=jOf(R,clamp(st+(en<0?1.2:-1.2),R.sA,R.sB)),pp=mix(R.P[kk][jj],R.P[kk+1][jj],0.5),ang=atan2(R.base[jj][3],R.base[jj][2])*180/PI;
+        if(sg){const sm=(max(R.sA,sg.s0)+min(R.sB,sg.s1))/2,lp=ptAt(R,sm,R.D[kk][jNear(R,sm)]-0.9);s+='<text class="o-meas" transform="translate('+f2(lp[0])+' '+f2(lp[1])+') scale('+f2(px(1))+')">'+round(sg.s1-sg.s0)+' m</text>'}
+        else{const x=stripExtent(R,kk);for(const[st,en]of[[x.a,-1],[x.b,1]]){const jj=jOf(R,clamp(st+(en<0?1.2:-1.2),R.sA,R.sB)),pp=mix(R.P[kk][jj],R.P[kk+1][jj],0.5),ang=atan2(R.base[jj][3],R.base[jj][2])*180/PI;
           s+='<g transform="translate('+f2(pp[0])+' '+f2(pp[1])+') rotate('+f2(ang)+') scale('+f2(px(1))+')"><rect x="-5" y="-13" width="10" height="26" rx="5" class="o-node on"/><path d="M'+(en<0?2:-2)+' -5l'+(en<0?-4:4)+' 5l'+(en<0?4:-4)+' 5" stroke="#fff" stroke-width="2" fill="none"/></g>';
           H({t:'send',p:pp,r:22,road:R.id,strip:sel.strip,end:en})}
           const lp=ptAt(R,(x.a+x.b)/2,R.D[kk][jNear(R,(x.a+x.b)/2)]-0.9);s+='<text class="o-meas" transform="translate('+f2(lp[0])+' '+f2(lp[1])+') scale('+f2(px(1))+')">'+(x.b-x.a)+' m</text>'}
@@ -6940,7 +7011,8 @@ function placement(a,p){
   const len=FOOT[a.id]||4,lk=lockOf(R),ok=loc.s>lk[0]-0.5&&loc.s<lk[1]+0.5;
   return{ok,d:bandPath(R,k.a,k.b,loc.s-len/2,loc.s+len/2),len,go:()=>{
     const before=new Set((A.D.mk?A.D.mk.fills:[]).map(t=>t.id));loc.p=p;runPreset(a.id,loc);
-    const nt=(A.D.mk?A.D.mk.fills:[]).find(t=>!before.has(t.id));A.sel=null;if(nt){KT.tab='Fillers';KT.mk.sel={t:'f',id:nt.id}}}};
+    const nt=(A.D.mk?A.D.mk.fills:[]).find(t=>!before.has(t.id)&&!t.g);A.sel=null;if(nt){KT.tab='Fillers';KT.mk.sel={t:'f',id:nt.id};
+      const r=roadOf(A.D,R.id),nd=r&&K.nodes(r).find(n=>n.x===nt.id);if(nd){setMode('build');A.sel={t:'node',road:r.id,id:nd.id}}}}};
 }
 
 /* ---------- dragging a tile ---------- */
@@ -7332,13 +7404,16 @@ function buildCtx(){
       else if(v==='bend'){const c=polyAt(R.al,R.cum,sel.s,R.tg);KT.run('bendAdd',{road:R.id,p:[c[0],c[1]]})}
       else{const o=KT.run('roadDelete',{road:R.id});if(o){A.sel=null;refreshUI()}}})});
     // with nodes on the road, the width applies to the stretch between the two nodes either side of the tap, eased in at each
-    {const nds=K.nodes(R.m);if(nds.length){let s0=0,s1=R.L;for(const n of nds){if(n.s<=sel.s)s0=n.s;else{s1=n.s;break}}const seg=d=>KT.run('segWidth',{road:R.id,strip:st.id,s0,s1,width:f2(w+d)});
-      it.push({l:'Width of this stretch',step:{val:w.toFixed(1)+' m',dec:()=>seg(-0.2),inc:()=>seg(0.2)}})}
+    const sg=stretchAt(R,sel.s),kerbSide=(R.D[k][j]+R.D[k+1][j])/2<0?'left':'right';
+    {if(sg){const{s0,s1}=sg,seg=d=>KT.run('segWidth',{road:R.id,strip:st.id,s0,s1,width:f2(max(0.3,w+d)),align:st.use==='park'?kerbSide:undefined});
+      it.push({l:'Width of this stretch',step:{val:w.toFixed(1)+' m',dec:()=>seg(-0.2),inc:()=>seg(0.2)}});
+      if(st.use==='park')it.push(w>0.25?{l:'No parking on this stretch',on:()=>KT.run('segWidth',{road:R.id,strip:st.id,s0,s1,width:0,zero:1,hold:1,align:kerbSide})}:{l:'Parking on this stretch',on:()=>KT.run('segWidth',{road:R.id,strip:st.id,s0,s1,width:2.1,hold:1,align:kerbSide})})}
     else it.push({l:'Width',step:{val:w.toFixed(1)+' m',dec:()=>edit(()=>opWidth(R,k,-0.2)),inc:()=>edit(()=>opWidth(R,k,0.2))}})}
     if(st.use==='park')it.push({l:'Turn lane at junction',on:()=>{runPreset('kturn',locate(G,ptAt(R,clamp(sel.s,R.sA,R.sB),(R.D[k][j]+R.D[k+1][j])/2)));A.sel=null;refreshUI()}});
     if(st.use==='park')it.push({l:'Marks: '+({T:'T',none:'none'}[st.pm]||'boxes'),on:()=>edit(()=>{st.pm=st.pm==='T'?'none':st.pm==='none'?undefined:'T'})});
     if(st.use==='park')it.push({l:'Bays: '+({perp:'90°',angle:'angled'}[st.pk]||'parallel'),on:()=>edit(()=>{st.pk=st.pk==='angle'?'perp':st.pk==='perp'?undefined:'angle';if(st.pk&&w<(st.pk==='perp'?4.6:3.8))toast('Widen the strip to at least '+(st.pk==='perp'?'4.6':'3.8')+' m for these bays')})});
-    if(USE[st.use].lvl||st.use==='bus'||st.use==='bike')it.push({l:'Finish ▾',on:()=>pickSheet('Surface finish',Object.keys(FIN).map(f=>({l:FIN[f],v:f,a:(st.fin||USE[st.use].fin)===f})),f=>edit(()=>{st.fin=f}))});
+    if(sg){const cf=segFill(A.D,R,st,sg),now=cf?cf.mat:(st.fin||USE[st.use].fin);it.push({l:'Finish of this stretch ▾',on:()=>pickSheet('Finish of this stretch',Object.keys(FIN).map(f=>({l:FIN[f],v:f,a:now===f})),f=>edit(()=>segFinish(R,st,sg,f)))})}
+    else if(USE[st.use].lvl||st.use==='bus'||st.use==='bike')it.push({l:'Finish ▾',on:()=>pickSheet('Surface finish',Object.keys(FIN).map(f=>({l:FIN[f],v:f,a:(st.fin||USE[st.use].fin)===f})),f=>edit(()=>{st.fin=f}))});
     it.push({l:'Remove',warn:1,on:()=>{if(R.m.strips.length<2)return toast('A road needs at least one strip');edit(()=>{removeStrip(R.m,k)});A.sel=null;refreshUI()}});
     it.push({sep:1},{txt:'Drag the white handles to move a boundary'});
     return it;
@@ -7369,7 +7444,11 @@ function buildCtx(){
     // a node on a road: its style (only the possible ones are offered, as in Node Controller) and what that style lets you set
     const R=G.roads[sel.road],r=R&&R.m,nd=r&&K.nodeOf(A.D,sel);if(!nd)return[];const cur=K.nodeStyle(A.D,G,r,nd),it=[];
     it.push({l:NODE_NAME[cur]+' ▾',on:()=>pickSheet('Node type',K.nodeStyles(A.D,G,r,nd).map(v=>({l:NODE_NAME[v],v,a:v===cur})),v=>{KT.run('nodeStyleSet',{road:r.id,id:nd.id,style:v});refreshUI()})});
-    it.push({txt:cur==='middle'?'The road runs through unchanged':cur==='bend'?'Drag the node to turn the road':cur==='stretch'?'The cross-section changes here':'A marked crossing stands here'});
+    if(cur==='crossing'){const P=xParts(nd),sig=!!(P.fill&&P.fill.x==='signal'),hb=!!P.hump(-1),ha=!!P.hump(1),keep=()=>{A.sel={t:'node',road:r.id,id:nd.id};refreshUI()};
+      it.push({l:'Signals',a:sig,on:()=>{xSignals(nd,!sig);keep()}},{l:'Kerb build-outs',a:!!P.dev,on:()=>{xBuildout(r.id,nd,!P.dev);keep()}});
+      if(P.dev)it.push({l:P.dev.fin==='grass'?'Planted':'Paved',on:()=>{edit(()=>devPave(P.dev.g,P.dev.fin==='grass'));keep()}});
+      it.push({l:'Hump before',a:hb,on:()=>{xHump(r.id,nd,-1,!hb);keep()}},{l:'Hump after',a:ha,on:()=>{xHump(r.id,nd,1,!ha);keep()}},{sep:1},{txt:'Drag the node to slide the crossing'})}
+    else it.push({txt:cur==='middle'?'The road runs through unchanged':cur==='bend'?'Drag the node to turn the road':'The cross-section changes here'});
     it.push({sep:1},{l:'Remove node',on:()=>{if(KT.run('nodeRemove',{road:r.id,id:nd.id})){A.sel=null;refreshUI()}}});
     return it;
   }
@@ -9087,7 +9166,7 @@ CS.tray=()=>{const w=el('div','xs'),R=A.G.roads[CS.road],tot=CS.st.reduce((t,q)=
   return w};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.a95b898',reg:null};
+const APP={v:'1.0',build:'2026-12-30.411d28d',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
