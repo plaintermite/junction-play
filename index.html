@@ -19,6 +19,8 @@
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--land);color:var(--ink);font:14px/1.35 var(--ui);overflow:hidden;overscroll-behavior:none}
+/* the page itself is never zoomed: a pinch with a finger on a window or a bar would push the bars off the screen */
+:where(html,body,#app,#app *){touch-action:pan-x pan-y}:where(#map,#map *){touch-action:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -332,15 +334,20 @@ body.side-r #lib .lt svg text{transform-box:fill-box;transform-origin:center;tra
 #vi .vw{margin-top:5px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.08)}#vi .vw.on{background:rgba(232,163,61,.22)}#vi .vw span{display:block;font-size:11.5px;opacity:.75}#vi .vw b{display:block;font-weight:600}
 #vi .vk{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:11px;opacity:.8}#vi .vk i{width:16px;height:4px;border-radius:2px;background:#F2B84B}#vi .vk i.k2{background:#2F9BE6;margin-left:8px}
 @media(max-height:460px){#vi{top:54px;width:212px;font-size:12px;padding:6px 8px}#vi .vk{display:none}#vi .vr{padding:.5px 0}}
-/* ---- touch: nothing that is tapped is smaller than 40 px ---- */
-#tools button{height:40px;min-width:40px}#tools{padding:1px 4px}.x,.cb,.kbtn,.kt button,.kl button,#kp.imt .kt button,.ksh .kbtn,.kh .kbtn,.seg2 button{min-height:40px;min-width:40px}
-.step button{width:40px;height:40px;flex:none}.kn button{width:40px;height:40px}.kn input,.ks,#sheet.side .kn input,#sheet.side .kn button,#sheet.side select{height:40px}#sheet.side .kr{grid-template-columns:1fr 140px}
-.ib{flex:none}.ib.pf{flex:none}.kord .ib{height:40px}.xsw{width:40px;height:40px}.xsu .ib{min-width:40px;height:40px}.xst{min-width:40px;min-height:40px}#lib .ll button{min-height:40px}
-.tsr .tsb{width:40px;height:40px}.tsr .tsn{min-height:40px}.vc,.vm th.vh button{width:46px;height:40px}.km td input,.km td button.kio{height:40px}#vi button{min-width:40px;height:40px}.lx{width:40px;height:40px}details.brief summary{padding:10px 0}
-.opt{min-height:40px}#pfoot button{min-height:40px}
+/* ---- touch: nothing that is tapped is smaller than 40 px, or 44 px on a tablet used with a finger (a phone has room for 40) ---- */
+:root{--tt:40px}@media(any-pointer:coarse) and (min-width:721px) and (min-height:481px){:root{--tt:44px}}
+#tools button{height:var(--tt);min-width:var(--tt)}#tools{padding:0 4px}.x,.cb,.kbtn,.kt button,.kl button,#kp.imt .kt button,.ksh .kbtn,.kh .kbtn,.seg2 button{min-height:var(--tt);min-width:var(--tt)}
+.step button{width:var(--tt);height:var(--tt);flex:none}.kn button{width:var(--tt);height:var(--tt)}.kn input,.ks,#sheet.side .kn input,#sheet.side .kn button,#sheet.side select{height:var(--tt)}#sheet.side .kr{grid-template-columns:1fr 140px}
+.ib{flex:none}.ib.pf{flex:none}.kord .ib{height:var(--tt)}.xsw{width:var(--tt);height:var(--tt)}.xsu .ib{min-width:var(--tt);height:var(--tt)}.xst{min-width:var(--tt);min-height:var(--tt)}#lib .ll button{min-height:var(--tt)}
+/* (taller tabs, the same share of the street: the drawer gives up its own margins) */
+@media(any-pointer:coarse) and (min-width:721px) and (min-height:481px){#dock #lib{padding:4px 10px 5px}#lib .ll{margin:0 0 4px}#lib .lg{padding-bottom:0}}
+.tsr .tsb{width:var(--tt);height:var(--tt)}.tsr .tsn{min-height:var(--tt);white-space:normal;line-height:1.2}.tsr .tsn small{display:block;margin:0}.vc,.vm th.vh button{width:46px;height:var(--tt)}.km td input,.km td button.kio{height:var(--tt)}#vi button{min-width:var(--tt);height:var(--tt)}.lx{width:var(--tt);height:var(--tt)}details.brief summary{padding:10px 0}
+.opt{min-height:var(--tt)}#pfoot button{min-height:var(--tt)}
+@media(any-pointer:coarse) and (min-width:721px) and (min-height:481px){.ib:not(.it){height:44px;min-width:44px}#tools{height:46px}}#toast button{min-height:var(--tt)}
+:is(#kp,#kp2).tm .kpal{gap:7px}:is(#kp,#kp2).tm .kpal button{width:var(--tt);height:var(--tt)}.ksh .kbtn,.kh .kbtn{min-width:var(--tt)}
 /* ---- the contextual bar: rows, never a scroll; a stepper carries its name above its value ---- */
-#dock #ctx{max-width:min(100%,940px);flex-wrap:wrap;justify-content:center;overflow:visible;gap:4px;padding:4px 8px}#ctx.all .sep{display:none}#ctx>.ct{white-space:normal;max-width:220px;line-height:1.2}
-#ctx .step{display:inline-grid;grid-template:14px 26px/40px minmax(58px,auto) 40px;gap:0 2px;padding:3px;align-items:center}#ctx .step em{grid-area:1/2;padding:0 2px;font-size:10px;line-height:14px;text-align:center;white-space:nowrap}#ctx .step b{grid-area:2/2}#ctx .step button{grid-row:1/3}#ctx .step button:first-of-type{grid-column:1}#ctx .step button:last-of-type{grid-column:3}
+#dock #ctx{max-width:min(100%,9var(--tt));flex-wrap:wrap;justify-content:center;overflow:visible;gap:4px;padding:4px 8px}#ctx.all .sep{display:none}#ctx>.ct{white-space:normal;max-width:220px;line-height:1.2}
+#ctx .step{display:inline-grid;grid-template:14px 26px/var(--tt) minmax(58px,auto) var(--tt);gap:0 2px;padding:3px;align-items:center}#ctx .step em{grid-area:1/2;padding:0 2px;font-size:10px;line-height:14px;text-align:center;white-space:nowrap}#ctx .step b{grid-area:2/2}#ctx .step button{grid-row:1/3}#ctx .step button:first-of-type{grid-column:1}#ctx .step button:last-of-type{grid-column:3}
 #panel{max-height:calc(100% - 82px - var(--dock,60px))}#kp{max-height:calc(100% - 82px - var(--dock,60px))}
 #kp .kr>.kbtn{justify-self:start}.kr:has(>:nth-child(4)){grid-template-columns:86px 1fr;grid-auto-flow:row}#kp.nc p,#kp.nc .kw{width:0;min-width:100%}
 #dock #ctx .rtray{display:contents}#app #toast{bottom:calc(var(--dock,54px) + 20px)}.kr>.kn+.kbtn{grid-column:2/-1;justify-self:start}#ctx .step b:first-of-type:not(em+button+b,em~b){grid-row:1/3}
@@ -349,7 +356,7 @@ body.side-r #lib .lt svg text{transform-box:fill-box;transform-origin:center;tra
 #ctx .xs .step{height:46px}
 .dn.wait .dfg{stroke:#9fb3ac;stroke-dasharray:22 100;animation:dnw 1.1s linear infinite;transform-origin:18px 18px}@keyframes dnw{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
 @media(max-height:480px){.xs{gap:4px}.xsec{height:50px}.xsh b{display:none}.xtabs{display:flex;gap:2px}.xtabs button{min-height:40px;min-width:48px;padding:0 9px;border-radius:10px;font-weight:600;font-size:12.5px;color:var(--mute)}.xtabs button.on{background:#e3efec;color:var(--teal)}
-  .xs .xsg:not(.cur),.xs .xsx:not(.cur){display:none}.xsx{border-top:0;margin:0;padding:0}#dock:has(.xs) #modes,#dock:has(#ctx.open) #modes{display:none}#panel{max-height:calc(100% - 70px - var(--dock,60px));min-height:150px}}
+  .xs .xsg:not(.cur),.xs .xsx:not(.cur){display:none}.xsx{border-top:0;margin:0;padding:0}#dock:has(.xs) #modes,#dock:has(#ctx.open) #modes,#dock:has(#ctx.deep) #modes{display:none}#panel{max-height:calc(100% - 70px - var(--dock,60px));min-height:150px}}
 @media(max-width:600px){.kbe .xsh b{display:none}.kbe .xtabs{display:flex;flex:1 1 100%;order:4;gap:2px}.kbe .xtabs button{min-height:40px;flex:1;border-radius:10px;font-weight:600;font-size:12.5px;color:var(--mute)}.kbe .xtabs button.on{background:#e3efec;color:var(--teal)}.kbe .xsg:not(.cur),.kbe .xsx:not(.cur){display:none}.kbe .xsx{border-top:0;margin:0;padding:0}}
 @media(max-width:720px){#panel{max-height:58%;bottom:calc(var(--dock,60px) + 12px)}}
 </style>
@@ -446,14 +453,23 @@ function pip(p,poly){
   return c;
 }
 function polyArea(p){let a=0;for(let i=0,j=p.length-1;i<p.length;j=i++)a+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return a/2}
+// Lines written one after the other into one list of numbers, each with its length before it: two sets of lines are the same exactly when
+// their lists are.
+function numsOf(lines){const o=[];for(const l of lines){o.push(l.length);for(const p of l)o.push(p[0],p[1])}return o}
+function sameNums(a,b){if(!a||!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}
 function centroid(p){let x=0,y=0;for(const q of p){x+=q[0];y+=q[1]}return[x/p.length,y/p.length]}
 // drop points that sit on the line between their neighbours (keeps SVG paths short)
 // Drops points a line can do without: every point left out lies within tol of the line that is drawn. Where it doubles back, the turn stays.
+// (every point left out since the last one kept allows the line to leave that one within a range of slopes, measured across its first
+// step; while the next point lies inside the range they share, all are near enough without measuring each again. A straight run of a
+// hundred points is one pass, not a hundred. Outside the range each is measured, so the answer is the one the measuring gives.)
 function simp(p,tol){
-  const n=p.length;if(n<3)return p;tol=tol||0.004;const o=[p[0]];let a=0;
+  const n=p.length;if(n<3)return p;tol=tol||0.004;const o=[p[0]],tq=tol*(1-1e-6);let a=0,ux=0,uy=0,lo=0,hi=0;
   for(let i=1;i<n-1;i++){
-    const A=p[a],b=p[i],c=p[i+1],ax=c[0]-A[0],ay=c[1]-A[1],l=hypot(ax,ay);let keep=l<1e-6||(b[0]-A[0])*(c[0]-b[0])+(b[1]-A[1])*(c[1]-b[1])<0;
-    for(let q=a+1;q<=i&&!keep;q++)if(abs(ax*(p[q][1]-A[1])-ay*(p[q][0]-A[0]))/l>tol)keep=true;
+    const A=p[a],b=p[i],c=p[i+1],x=b[0]-A[0],y=b[1]-A[1],ax=c[0]-A[0],ay=c[1]-A[1],l=hypot(ax,ay);let keep=l<1e-6||x*(c[0]-b[0])+y*(c[1]-b[1])<0;
+    if(i===a+1){const u=hypot(x,y);if(u>1e-3){ux=x/u;uy=y/u;lo=-1e9;hi=1e9}else{lo=1;hi=-1}}
+    if(lo<=hi){const f=x*ux+y*uy,g=y*ux-x*uy;if(f>1e-3){lo=max(lo,(g-tq)/f);hi=min(hi,(g+tq)/f)}else{lo=1;hi=-1}}
+    if(!keep){const f=ax*ux+ay*uy,m=(ay*ux-ax*uy)/f;if(!(f>1e-3&&m>=lo&&m<=hi))for(let q=a+1;q<=i&&!keep;q++)if(abs(ax*(p[q][1]-A[1])-ay*(p[q][0]-A[0]))/l>tol)keep=true}
     if(keep){o.push(b);a=i}
   }
   o.push(p[n-1]);return o;
@@ -544,7 +560,8 @@ const actAt=(R,k,j)=>{const e=R.m.strips[k].ext;return !e||(R.S[j]>=e[0]-1e-6&&R
 const OBJ={
   tree:{n:'Tree',r:2.3,sp:9,green:13},shrub:{n:'Shrub',r:0.8,sp:2.5,green:1.5},bench:{n:'Bench',r:1,sp:12},bollard:{n:'Bollard',r:0.3,sp:1.8},
   planterbox:{n:'Planter box',r:0.9,sp:5,green:1.2},light:{n:'Streetlight',r:0.6,sp:22},rack:{n:'Bike rack',r:0.8,sp:2.2},
-  shelter:{n:'Bus shelter',r:2,sp:30},bin:{n:'Bin',r:0.4,sp:25},dining:{n:'Outdoor dining',r:1.3,sp:3.2},fountain:{n:'Drinking fountain',r:0.5,sp:40}
+  shelter:{n:'Bus shelter',r:2,sp:30},bin:{n:'Bin',r:0.4,sp:25},dining:{n:'Outdoor dining',r:1.3,sp:3.2},fountain:{n:'Drinking fountain',r:0.5,sp:40},
+  raingarden:{n:'Rain garden',r:1.5,sp:9,green:4},meter:{n:'Parking meter',r:0.3,sp:12}
 };
 
 const RESERVE={fixed:false};
@@ -1195,7 +1212,7 @@ K.cost=(G,D0,add)=>{
   for(const o of X.rows){if(had.has(o.w.id))continue;for(const it of o.items)add(OBJ[it.t]&&OBJ[it.t].green?'Landscaping':'Street furniture',{tree:1.6,light:2.5}[it.t]||0.8);for(const q of o.ribbons)add('New medians',(q.u1-q.u0)*0.6)}
 };
 // the objects stood along Prop and Tree lines cost what the same objects cost placed one by one
-K.costLines=(G,D0,add)=>{const old=new Set(((D0&&D0.mk&&D0.mk.lines)||[]).map(l=>JSON.stringify(l)));for(const o of G.mk?G.mk.lines:[])if(o.items.length&&!old.has(JSON.stringify(o.m)))for(const it of o.items)add(OBJ[it.t].green?'Landscaping':'Street furniture',{tree:1.6,light:2.5,shelter:9}[it.t]||0.8)};
+K.costLines=(G,D0,add)=>{const old=new Set(((D0&&D0.mk&&D0.mk.lines)||[]).map(l=>JSON.stringify(l)));for(const o of G.mk?G.mk.lines:[])if(o.items.length&&!old.has(JSON.stringify(o.m)))for(const it of o.items)add(OBJ[it.t].green?'Landscaping':'Street furniture',{tree:1.6,light:2.5,shelter:9,raingarden:4}[it.t]||0.8)};
 /* ---------- canonical form: the design with membership removed and ids renamed in a fixed order ---------- */
 K.canon=D0=>{
   const D=JSON.parse(JSON.stringify(D0));K.ensure(D);const map={},nm=(p,id)=>map[id]||(map[id]=p+Object.keys(map).length);
@@ -1283,6 +1300,7 @@ K.ttlStep=(D,G,a)=>{const j=juncOf(D,a.j),JN=G.juncs[a.j];if(!j||!JN||j.ctrl!=='
   else if(a.op==='light'){const k=p.m.indexOf(a.tok);if(k>=0)p.m.splice(k,1);else{const[rid,t]=String(a.tok).split(':');if((JN.moves[rid]||[]).indexOf(t)<0)return K.err('No such movement here');
       const bad=p.m.find(o=>moveConflict(JN,a.tok,o));if(bad)return K.err('Conflict: that '+nm[t]+' crosses the '+nm[bad.split(':')[1]]+' from '+(roadOf(D,bad.split(':')[0]).name||bad.split(':')[0])+', already green in this step');p.m.push(a.tok)}}
   else return K.err('Unknown step change');
+  if(JN.arms.some(A=>(JN.moves[A.R.id]||[]).indexOf('T')>=0&&!ph.some(q=>q.m.indexOf(A.R.id+':T')>=0)))return K.err('A turning tram needs a green in one of the steps');
   j.phases=ph;return{i:at,n:ph.length}};
 K.ops.ttlStep=K.ttlStep;
 Object.assign(K.ops,{laneArrows:K.laneArrows,juncRule:K.juncRule,splitters:K.splitters,coordinate:K.coordinate,ttl:K.ttl,pocketAlign:K.pocketAlign,roadRule:K.roadRule,laneRule:K.laneRule});
@@ -1889,7 +1907,7 @@ function elevAt(c,len,t){const rp=clamp((c.ramp||len/2)/len,0.02,0.5),u=min(t,1-
   if(c.shape==='flattop'){const x=min(1,u/rp);return(1-cos(PI*x))/2}if(c.shape==='ramp')return min(1,u/rp);if(c.shape==='step')return u>0.02?1:0;
   if(c.shape==='custom'&&c.curve){const q=c.curve;for(let i=1;i<q.length;i++)if(t<=q[i][0])return lerp(q[i-1][1],q[i][1],(t-q[i-1][0])/max(1e-6,q[i][0]-q[i-1][0]));return 0}return 0}
 /* Named surfaces: what each library surface is made of. Nothing reads the name: geometry, drawing and traffic read the parts.
-   x: people cross here (zebra / signal). perm: who may drive through. kerb: kerbside function. kc: keep clear. bar: a physical barrier.
+   x: people cross here (zebra / signal), or riders between two cycleways (bike). perm: who may drive through. kerb: kerbside function. kc: keep clear. bar: a physical barrier.
    walk: counts as walking space. */
 const RAISED={shape:'step',h:150};
 const SURF={
@@ -1906,7 +1924,7 @@ const SURF={
   cfoot:{n:'Continuous footpath',g:'Crossing',set:{mat:'concrete',elev:{shape:'flattop',h:150,ramp:1.2},trav:'over',x:'zebra'}},
   zebra:{n:'Zebra crossing',g:'Crossing',set:{mark:'zebra',x:'zebra'}},
   sigx:{n:'Signal crossing',g:'Crossing',set:{mark:'xdash',x:'signal'}},
-  bikex:{n:'Bicycle crossing',g:'Crossing',note:'drawn only',set:{mat:'greenasph',mark:'eleph'}},
+  bikex:{n:'Bicycle crossing',g:'Crossing',set:{mat:'greenasph',mark:'eleph',x:'bike'}},
   excl:{n:'Painted exclusion',g:'Paint',set:{mark:'hatch',trav:'excl',edge:1}},
   hatch:{n:'Hatching',g:'Paint',note:'paint only',set:{mark:'hatch'}},
   keepclear:{n:'Keep clear',g:'Paint',set:{mark:'kc',kc:1}},
@@ -1931,6 +1949,7 @@ function fillIndex(G){const D=G.D,T=G.cellT={};if(!D.mk)return;
     for(let i=0;i<n;i++){const s0=b.s0+i*step,s1=b.s1+i*step;let c0=round(s0),c1=round(s1)-1;if(c1<c0)c0=c1=floor((s0+s1)/2);for(const k of ks)for(let c=c0;c<=c1;c++)T[r.id+'/'+r.strips[k].id+'/'+c]=f}}}
 // designs saved before surfaces were one model: each lattice treatment becomes the surfaces it was made of
 function migrateTreats(D){
+  if(D.mk)for(const f of D.mk.fills)if(f.band&&!f.x&&f.mark==='eleph'&&f.n===SURF.bikex.n)f.x='bike';      // (a bicycle crossing was once only drawn)
   if(!D.treats)return;const M=mkOf(D),T=D.treats;delete D.treats;
   for(const t of T){const S=SURF[t.use];if(!S||!t.cells)continue;const set=surfSet(t.use);if(t.fin&&(set.mat||t.use==='paint'))set.mat=t.fin;
     if(t.c){if(t.c.elev){set.elev=Object.assign({},set.elev||{shape:'flat',h:0},t.c.elev);if(!(set.elev.h>0)||set.elev.shape==='flat'){set.elev={shape:'flat',h:0};if(set.trav==='over')set.trav='flush'}}if(t.c.mark!=null)set.mark=t.c.mark==='piano'?'ramp':t.c.mark}
@@ -2012,14 +2031,17 @@ const LSTY={solid:{n:'Solid'},dash:{n:'Dashed',dash:[1.5,1.5]},dsolid:{n:'Double
   asym:{n:'Double dashed asym',dash:[1.5,1.5],gap:0.15},sdash:{n:'Solid and dashed',dash:[1.5,1.5],gap:0.15},shark:{n:'Shark teeth',base:0.5,h:0.6,sp:0.5},zigzag:{n:'Zigzag',step:2,amp:0.6},
   // the object styles: the line is the path, what is laid along it is the style. os = step between items, sh = shift to the side,
   // ang = turn of each item, sc = scale, ob / oa = offset before the first and after the last; txt, ts, tg = the words, letter height, letter gap
-  prop:{n:'Prop',obj:'bollard',os:1.8},decal:{n:'Decal',sym:'arrow',os:6},tree:{n:'Tree',obj:'tree',os:9},text:{n:'Text',txt:'SLOW',ts:1.6,tg:0.25}};
+  prop:{n:'Prop',obj:'bollard',os:1.8},decal:{n:'Decal',sym:'arrow',os:6},tree:{n:'Tree',obj:'tree',os:9},text:{n:'Text',txt:'SLOW',ts:1.6,tg:0.25},
+  // a paved ribbon in a material, and something continuous standing along the line: both as wide as the line is, neither stops traffic
+  pave:{n:'Pavement',mat:'concrete',dw:1.2},net:{n:'Hedge, fence or rail',net:'hedge',dw:0.7}};
+const LNET={hedge:{n:'Hedge',w:0.7},fence:{n:'Fence',w:0.12},rail:{n:'Guard rail',w:0.3},wall:{n:'Low wall',w:0.35}},LPAVE=['concrete','slabs','tiles','bond','herring','hex','gravel','redasph','greenasph'];
 const LOBJ=k=>k==='prop'||k==='tree';                                    // styles that stand objects along the line
 const LPROPS={prop:Object.keys(OBJ).filter(t=>t!=='tree'&&t!=='shrub'),tree:['tree','shrub']};
 // painted symbols for the Decal style, each drawn in a box about a metre across, pointing along the line
 const DECAL={arrow:{n:'Arrow',d:'M-.9 -.14H.2V-.42L.9 0L.2 .42V.14H-.9Z'},chevron:{n:'Chevron',d:'M-.5 -.6L.25 0L-.5 .6H-.05L.7 0L-.05 -.6Z'},diamond:{n:'Diamond',d:'M-.9 0L0 -.38L.9 0L0 .38ZM-.52 0L0 .22L.52 0L0 -.22Z'},
   dot:{n:'Round stud',d:'M.32 0A.32 .32 0 1 1 -.32 0A.32 .32 0 1 1 .32 0Z'},bar:{n:'Cross bar',d:'M-.12 -.8H.12V.8H-.12Z'},cross:{n:'Cross',d:'M-.6 -.46L-.46 -.6L0 -.14L.46 -.6L.6 -.46L.14 0L.6 .46L.46 .6L0 .14L-.46 .6L-.6 .46L-.14 0Z'},
   bike:{n:'Cycle',d:'M-.45 -.32A.32 .32 0 1 1 -.451 -.32ZM-.45 -.2A.2 .2 0 1 0 -.449 -.2ZM.5 -.32A.32 .32 0 1 1 .499 -.32ZM.5 -.2A.2 .2 0 1 0 .501 -.2ZM-.5 -.03L-.1 -.46H.38L.56 -.04L.45 .01L.3 -.35H-.02L.17 .02L.06 .07L-.12 -.3L-.41 .05Z'}};
-const LKEYS=['st','dash','dbl','gap','base','h','sp','step','amp','flip','obj','sym','os','sh','ang','sc','ob','oa','txt','ts','tg'];
+const LKEYS=['st','dash','dbl','gap','base','h','sp','step','amp','flip','obj','sym','os','sh','ang','sc','ob','oa','txt','ts','tg','mat','net'];
 // where a spaced style puts its items along a built line: [{u, p, a}] (distance, point shifted to the side, heading)
 function lineStations(pl,ln,first){const cum=cumLen(pl),L=cum[cum.length-1],os=max(0.3,ln.os||1),ob=ln.ob||0,oa=ln.oa||0,sh=ln.sh||0,out=[];
   for(let u=ob+(first||0);u<=L-oa+1e-6&&out.length<240;u+=os){const q=polyAt(pl,cum,clamp(u,0,L)),t=polyAt(pl,cum,clamp(u+0.05,0,L)),b=polyAt(pl,cum,clamp(u-0.05,0,L)),d=unit(sub(t,b));out.push({u,p:[q[0]-d[1]*sh,q[1]+d[0]*sh],a:atan2(d[1],d[0])})}return out}
@@ -2034,11 +2056,13 @@ K.mkAddLine=(D,G,a)=>{const M=mkOf(D);if(a.a===a.b||!M.pts.some(q=>q.id===a.a)||
   if(M.lines.some(q=>(q.a===a.a&&q.b===a.b)||(q.a===a.b&&q.b===a.a)))return K.err('Those two points are already joined');
   const ln=Object.assign({id:K.id(D,'ml'),a:a.a,b:a.b,curve:a.curve?0.35:0},LINE0,a.style||{});M.lines.push(ln);return{t:'mkl',id:ln.id}};
 K.mkSetLine=(D,G,a)=>{const ln=mkOf(D).lines.find(q=>q.id===a.id);if(!ln)return K.err('No line there');const s=a.set||{};
-  if('w'in s)ln.w=f2(clamp(s.w,0.05,1.5));if('col'in s)ln.col=s.col;if('dash'in s)ln.dash=s.dash&&s.dash[0]>0?[f2(clamp(s.dash[0],0.1,20)),f2(clamp(s.dash[1],0.1,20))]:null;if('curve'in s)ln.curve=s.curve?f2(clamp(s.curve===true?0.35:s.curve,0.05,0.9)):0;if('dbl'in s){if(s.dbl)ln.dbl=1;else delete ln.dbl}
-  if(s.style){const d=LSTY[s.style];if(!d)return K.err('Unknown line style');for(const k of LKEYS)if(k!=='dash')delete ln[k];ln.st=s.style;ln.dash=d.dash?(ln.dash||d.dash).slice():null;for(const k of['gap','base','h','sp','step','amp','obj','sym','os','txt','ts','tg'])if(d[k]!=null)ln[k]=d[k]}
+  if('w'in s)ln.w=f2(clamp(s.w,0.05,lineSt(ln)==='pave'?4:1.5));if('col'in s)ln.col=s.col;if('dash'in s)ln.dash=s.dash&&s.dash[0]>0?[f2(clamp(s.dash[0],0.1,20)),f2(clamp(s.dash[1],0.1,20))]:null;if('curve'in s)ln.curve=s.curve?f2(clamp(s.curve===true?0.35:s.curve,0.05,0.9)):0;if('dbl'in s){if(s.dbl)ln.dbl=1;else delete ln.dbl}
+  if(s.style){const d=LSTY[s.style];if(!d)return K.err('Unknown line style');const was=LSTY[lineSt(ln)];for(const k of LKEYS)if(k!=='dash')delete ln[k];ln.st=s.style;ln.dash=d.dash?(ln.dash||d.dash).slice():null;for(const k of['gap','base','h','sp','step','amp','obj','sym','os','txt','ts','tg','mat','net'])if(d[k]!=null)ln[k]=d[k];if(d.dw)ln.w=d.dw;else if(was&&was.dw)ln.w=LINE0.w}
   if(s.look){for(const k of LKEYS)delete ln[k];ln.dash=null;Object.assign(ln,JSON.parse(JSON.stringify(s.look)))}
   for(const[k,lo,hi]of[['gap',0.05,1],['base',0.2,2],['h',0.2,2],['sp',0,3],['step',0.5,8],['amp',0.2,2],['os',0.5,60],['sh',-10,10],['ang',-180,180],['sc',0.4,2.5],['ob',0,60],['oa',0,60],['ts',0.3,4],['tg',0,3]])if(k in s){ln[k]=f2(clamp(s[k],lo,hi));if(!ln[k]&&/^(sh|ang|ob|oa)$/.test(k))delete ln[k]}
   if('obj'in s){const st=lineSt(ln);if(!LOBJ(st)||LPROPS[st].indexOf(s.obj)<0)return K.err('That cannot stand along this kind of line');ln.obj=s.obj;if(!('os'in s))ln.os=OBJ[s.obj].sp}
+  if('mat'in s){if(LPAVE.indexOf(s.mat)<0)return K.err('That material cannot be laid as a line');ln.mat=s.mat}
+  if('net'in s){if(!LNET[s.net])return K.err('Nothing of that kind stands along a line');ln.net=s.net;ln.w=LNET[s.net].w}
   if('sym'in s){if(!DECAL[s.sym])return K.err('Unknown decal');ln.sym=s.sym}
   if('txt'in s){const t=String(s.txt==null?'':s.txt).replace(/[<>&"]/g,'').replace(/\s+/g,' ').trim().slice(0,40);if(!t)return K.err('Type the text first');ln.txt=t}if('flip'in s){if(s.flip)ln.flip=1;else delete ln.flip}return{}};
 const FILL0=()=>({mat:null,elev:{shape:'flat',h:0},mark:'none',trav:'flush'});
@@ -2251,6 +2275,8 @@ function checkDesign(G){
   if(!net)return out;
   // 2. lane connectivity
   for(const JN of G.jl){if(JN.rb||!JN.cands)continue;
+    // (lights: a movement no step of the plan ever shows green waits for ever)
+    if(JN.m.ctrl==='signals'&&JN.phases.length)for(const Ar of JN.arms)for(const t of JN.moves[Ar.R.id]||[])if(!JN.phases.some(p=>p.m.indexOf(Ar.R.id+':'+t)>=0))add('warn',(Ar.R.m.name||Ar.R.id)+': the '+{L:'left turn',S:'way straight on',R:'right turn',T:'turning tram'}[t]+' never gets a green light',Ar.o,'signal');
     for(const Ar of JN.arms){for(const f of Ar.in)if(JN.arms.length===1)continue;else if(JN.tr?!f.next.length:!JN.cands.some(c=>c.f===f&&c.en))add('bad',(Ar.R.m.name||Ar.R.id)+': an approach lane leads nowhere',f.pts[f.pts.length-1],'conn');
       for(const o of Ar.out)if(o.lane.use==='lane'&&JN.arms.length>1&&(JN.tr?!o.prev.length:!JN.cands.some(c=>c.o===o&&c.en)))add('warn',(Ar.R.m.name||Ar.R.id)+': an exit lane is fed by no movement',o.pts[0],'conn')}
     // 3. swept paths: radius against what each vehicle can turn, and the body against the kerbs and anything raised
@@ -2269,6 +2295,7 @@ function checkDesign(G){
       else if(rmin<TURNR.car)add('bad',nm+': the turn is tighter than a car can make ('+rmin.toFixed(1)+' m radius)',at,'swept');
       else if(rmin<TURNR.truck&&!c.A.R.m.noTruck&&!c.B.R.m.noTruck&&!c.u&&c.f.lane.use==='lane')add('warn',nm+': trucks and buses must swing wide ('+rmin.toFixed(1)+' m radius)',at,'swept');
       if(kerb)add('bad',nm+': the body of a car crosses the kerb',kerb,'swept');if(blk)add('bad',nm+': the path runs into a raised, obstructing surface',blk,'block')}}
+  for(const x of net.xings)if(x.bk&&!x.links.length)add('warn',(x.R.m.name||x.R.id)+': a bicycle crossing has no cycleway on both sides to join',ptAt(x.R,x.sm,0),'bikex');
   // 4. an obstructing surface across a traffic lane
   for(const o of G.mk?G.mk.fills:[])if(o.m.trav==='block'&&o.R)for(let k=o.k0;k<=o.k1;k++)if(USE[o.R.m.strips[k].use].drive&&!(o.m.elev&&o.m.elev.wid)){add('bad',(o.R.m.name||o.R.id)+': an obstructing surface lies across a traffic lane',o.polys[0][0],'block');break}
   // 5. routes: every trip the place asks for can be made
@@ -3907,6 +3934,7 @@ function buildNet(G){
   for(const JN of G.jl){for(const A of JN.arms)armLanes(A);if(JN.rb)ringNet(G,JN,mk,link);else connNet(G,JN,mk,link)}
   netPorts(G,net);
   netCrossings(G,net);
+  bikeCross(G,net,mk,link);
   for(const s of net.segs)segCaps(G,s);
   netStops(G,net);
   buildPed(G);
@@ -3919,7 +3947,7 @@ function buildNet(G){
   return net;
 }
 
-const EASE=new Map();
+const EASE=new Map(),bikeX=(G,R)=>(G.mk?G.mk.fills:[]).filter(o=>o.R===R&&o.m.x==='bike'&&o.s1-o.s0>0.5);
 function roadLanes(G,R,mk,link){
   const r=R.m,n=R.n,S=R.S,ns=r.strips.length,lanes=[],links=[],ew={};R.lanes=lanes;
   const J=(L,i)=>L.dir>0?i:n-1-i, sd=(L,i)=>S[J(L,i)]*L.dir;
@@ -3958,6 +3986,7 @@ function roadLanes(G,R,mk,link){
     const pre=R.id+'/'+st.id+'/';L.rs=[];
     for(let i=0;i<n-1;i++){const t=G.cellT[pre+floor((S[J(L,i)]+S[J(L,i+1)])/2/CELL)],u=t&&t.perm?t:null;L.rs.push(u);if(i&&u!==L.rs[i-1])L.cuts[i]=1}
     let s0=-1;
+    if(st.use==='bike')L.bx=bikeX(G,R);
     for(let i=0;i<=n;i++){
       if(i<n&&L.ok[i]){if(s0<0)s0=i}
       else if(s0>=0){if(sd(L,i-1)-sd(L,s0)>=(s0===0&&i===n?1:s0===0||i===n?3.5:14))L.runs.push({a:s0,b:i-1,A:s0,B:i-1});s0=-1}      // (a short street between two junctions is all lane)
@@ -4043,6 +4072,9 @@ function roadLanes(G,R,mk,link){
       if(q){N.cuts[za]=1;N.cuts[zb]=1;p.zones.push({N,za,zb})}
     }
   }
+  // a cycleway is left two metres before a bicycle crossing and joined two metres beyond it: room to turn
+  for(const L of lanes)for(const o of L.bx||[])for(const q of L.runs){const x=(o.s0+o.s1)/2*L.dir;if(sd(L,q.A)>x-0.5||sd(L,q.B)<x+0.5||q.B-q.A<6)continue;
+    const c=[ixOf(L,x-2),ixOf(L,x+2)].map(i=>clamp(i,q.A+2,q.B-2));if(c[0]===c[1])c[0]--;if(c[0]<q.A+2)continue;(L.bc=L.bc||{})[o.m.id]=c;for(const i of c)L.cuts[i]=1}
   const starts={},ends={};
   for(const L of lanes)for(const q of L.runs){
     q.parts=[];if(q.B-q.A<1){q.dead=1;continue}
@@ -4117,19 +4149,21 @@ function throats(G,JN,mk,link){
     const C1=JN.corners[k],C0=JN.corners[(k+n-1)%n];if(!C1||!C0||!C1.kerb||!C0.kerb||C1.kerb.length<2||C0.kerb.length<2)return;
     const a=C0.kerb[0],b=C1.kerb[C1.kerb.length-1],ab=sub(b,a),L=dist(a,b);if(L<1)return;
     const e0=mul(ab,1/L),edge=[sub(a,mul(e0,4)),add(b,mul(e0,4))],t=mul(A.u,-1),sg=A.end==='a'?-1:1;
-    A.in=A.in.map(p=>{
+    const run=A.in.map(p=>{
       const P0=p.pts[p.pts.length-1],h=rayHit(P0,t,edge);let e=h==null?0:min(8,h-0.3);
       // Where roads can be built at any angle: a street that comes in on the skew stops short enough for its sharper turn to be
       // driven. The turn needs a tangent of r tan(turn/2) before the line of the lane it turns into. (Campaign streets are fixed.)
       if(G.base.free&&(p.lane.use==='lane'||p.lane.use==='bus'))for(const B of JN.arms){if(B===A||e<1.5)continue;const dl=acos(clamp(dot(t,B.u),-1,1));if(dl<0.6)continue;
         for(const o of B.out){if(o.lane.use!=='lane')continue;const x=lineX(P0,t,o.pts[0],B.u);if(x&&x[0]>0)e=min(e,x[0]-6.5*tan(dl/2))}}
-      if(e<1.5)return p;
-      return throatOn(p,t,sg,e,mk,link,A);
+      return e;
     });
+    // (the lanes of one approach hold at one line: where the kerbs either side are a little out of line with one another the nearer decides)
+    const far=max(...run),near=min(...run.filter(e=>e>=1.5));if(far-near<1.2)run.forEach((e,i)=>{if(e>=1.5)run[i]=near});
+    A.in=A.in.map((p,i)=>run[i]<1.5?p:throatOn(p,t,sg,run[i],mk,link,A));
   });
 }
 function connNet(G,JN,mk,link){
-  const j=JN.m,cands=[];JN.cands=cands;
+  const j=JN.m,cands=[];JN.cands=cands;JN.bx=JN.arms.some(A=>bikeX(G,A.R).some(o=>A.end==='a'?o.s0<A.R.sA+14:o.s1>A.R.sB-14));
   if(JN.tr){                                      // a transition node: each lane simply carries on into the lane it meets. No turning path, no conflict, no control
     JN.faces=[];JN.kc=false;for(const A of JN.arms)A.thr=0;
     for(const A of JN.arms){const B=JN.arms.find(Q=>Q!==A),used=new Set;if(!B)continue;
@@ -4214,7 +4248,8 @@ function connNet(G,JN,mk,link){
     c.pts=P.filter((p,i)=>!i||dist(p,P[i-1])>0.01)}
   // a slip lane follows its corner kerb at the lane's own distance from it, all the way round: the ground between it and the through
   // lanes is then used by no path, and is what the island is built on
-  for(const c of cands){if(c.hook||c.u||c.turn!=='L'||!(j.slip&&j.slip[c.A.R.id])||c.f.lane.use!=='lane')continue;
+  // (so does a cycleway that carries on round a corner between two bicycle crossings)
+  for(const c of cands){if(c.hook||c.u||!(JN.bx&&c.f.lane.use==='bike'&&c.o.lane.use==='bike')&&(c.turn!=='L'||!(j.slip&&j.slip[c.A.R.id])||c.f.lane.use!=='lane'))continue;
     const C=(JN.corners||[]).find(q=>q.kerb&&q.kerb.length>2&&(q.key===c.A.R.id+'|'+c.B.R.id||q.key===c.B.R.id+'|'+c.A.R.id));if(!C)continue;
     const P0=c.f.pts[c.f.pts.length-1],P3=c.o.pts[0];let kb=C.kerb;if(dist(kb[0],P0)>dist(kb[kb.length-1],P0))kb=kb.slice().reverse();
     const d0=dist(kb[0],P0),d1=dist(kb[kb.length-1],P3);if(d0>3.2||d1>4.2)continue;                       // (only the lane beside the kerb, into the lane beside the kerb)
@@ -4297,9 +4332,12 @@ function connNet(G,JN,mk,link){
     h.confl.push({seg:b.seg,k:'on',hi:hb+3});if(!box)b.seg.confl.push({seg:h,k:'on',hi:hh+3});
   }
   protYield(JN,cs,cands);
+  // Where riders have crossings over the streets of a junction, a way over the middle is taken only where those do not lead there, and one
+  // that no traffic crosses, round a corner from cycleway to cycleway, has nothing to wait for at the lights.
+  if(JN.bx)for(const c of cs)if(c.f.lane.use==='bike'){if(c.seg.confl.some(q=>!cs.some(b=>b.f.lane.use==='bike'&&(b.seg===q.seg||b.f===q.seg))))c.seg.far=1;else{c.seg.free=1;delete c.seg.sig;c.f.next.push(...c.f.next.splice(c.f.next.indexOf(c.seg),1))}}      // (last of the lane's ways on: the hold line and its signs are for the others)
   // signal phases are lists of movements 'approach:turn'
-  JN.moves={};for(const c of cs){if(c.seg.slip)continue;const m=JN.moves[c.A.R.id]=JN.moves[c.A.R.id]||[];if(m.indexOf(c.seg.turn)<0)m.push(c.seg.turn)}
-  JN.cs=cs;JN.phases=j.phases&&j.phases.length?j.phases:autoPhases(JN);
+  JN.moves={};for(const c of cs){if(c.seg.slip||c.seg.free)continue;const m=JN.moves[c.A.R.id]=JN.moves[c.A.R.id]||[];if(m.indexOf(c.seg.turn)<0)m.push(c.seg.turn)}
+  JN.cs=cs;JN.phases=j.phases&&j.phases.length?tramSteps(JN,j.phases):autoPhases(JN);
 }
 // two signal movements conflict when their paths cross or join, unless they come from the same or the opposite approach
 // (an opposing right turn is a filter turn: it is allowed on the same green and gives way)
@@ -4319,12 +4357,17 @@ function autoPhases(JN){
     const g=[A.R.id];if(bi>=0)g.push(left.splice(bi,1)[0].R.id);
     ph.push({t:20,m:g.flatMap(r=>(JN.moves[r]||[]).filter(t=>t!=='T').map(t=>r+':'+t))});
   }
-  // Trams that turn go with a step nothing in which crosses them; otherwise they have a step of their own, together with whatever else
-  // is clear of them, and it is passed over while no tram is coming (tr)
-  const all=JN.arms.flatMap(A=>(JN.moves[A.R.id]||[]).map(t=>A.R.id+':'+t)),clear=(p,t)=>!p.m.some(o=>moveConflict(JN,t,o)),own=[];
-  for(const t of all)if(/:T$/.test(t)){let p=ph.find(q=>clear(q,t))||own.find(q=>clear(q,t));if(!p){p={t:10,m:[],tr:1};own.push(p)}p.m.push(t)}
-  for(const p of own){for(const t of all)if(!/:T$/.test(t)&&clear(p,t))p.m.push(t);ph.push(p)}
-  return ph.filter(p=>p.m.length||!own.length);
+  const clear=(p,t)=>!p.m.some(o=>moveConflict(JN,t,o));for(const t of moveToks(JN))if(/:T$/.test(t)){const p=ph.find(q=>clear(q,t));if(p)p.m.push(t)}
+  const all=tramSteps(JN,ph);return all===ph?ph:all.filter(p=>p.m.length);
+}
+const moveToks=JN=>JN.arms.flatMap(A=>(JN.moves[A.R.id]||[]).map(t=>A.R.id+':'+t));
+// Turning trams no step gives a green have a step of their own at the end, with whatever else of the plan is clear of them, and it is passed
+// over while no tram is coming (tr). So tracks laid after a plan was set by hand do not leave a tram at the line for ever.
+function tramSteps(JN,ph){
+  const all=moveToks(JN),lit=t=>ph.some(p=>p.m.indexOf(t)>=0),clear=(p,t)=>!p.m.some(o=>moveConflict(JN,t,o)),own=[];
+  for(const t of all)if(/:T$/.test(t)&&!lit(t)){let p=own.find(q=>clear(q,t));if(!p){p={t:10,m:[],tr:1};own.push(p)}p.m.push(t)}
+  for(const p of own)for(const t of all)if(!/:T$/.test(t)&&lit(t)&&clear(p,t))p.m.push(t);
+  return own.length?ph.concat(own):ph;
 }
 // the bus and bicycle lanes that go straight over a junction into another lane of their kind (their colour can be carried across)
 K.overLanes=JN=>(JN.cands||[]).filter(c=>c.en&&c.turn==='S'&&c.pts&&!c.hook&&(c.f.lane.use==='bus'||c.f.lane.use==='bike')&&c.o.lane.use===c.f.lane.use&&!(JN.prot&&c.f.lane.use==='bike'));
@@ -4396,7 +4439,7 @@ function netPorts(G,net){
     if(!L)return;
     for(const q of L.runs)for(const sg of q.parts){const st=sg.st;if(!cover(sg,ps))continue;
       let bi=0;st.forEach((v,k)=>{if(abs(v-ps)<abs(st[bi]-ps))bi=k});if(sg.len-sg.cum[bi]<4||net.pto['P'+i])continue;
-      const key='P'+i,pos=max(0.5,sg.cum[bi]),e=dir>0?R.m.b:R.m.a,jx=jNear(R,p.s),bd=p.side<0?R.P[0][jx]:R.P[R.P.length-1][jx],lp=polyAt(sg.pts,sg.cum,pos),nn=unit(sub(bd,[lp[0],lp[1]]));
+      const key='P'+i,pos=max(0.5,sg.cum[bi]),e=dir>0?R.m.b:R.m.a,jx=jNear(R,p.s),bd=p.side<0?R.P[0][jx]:R.P[R.P.length-1][jx],nn=unit(sub(ptAt(R,p.s,p.side),ptAt(R,p.s,0)));      // (square to the street where the drive is, not between two sampled points a little apart)
       sg.pp=sg.pp||{};sg.pp[key]=pos;net.spawn[key]=[sg];net.pto[key]=e.p||(G.rl.filter(r=>r!==R).map(r=>r.m.a.p||r.m.b.p).filter(x=>x)[0]);
       // Cars may turn in from any lane travelling that way. They leave through the kerbside lane, or across it into the lane
       // beside when the kerbside lane is a turn lane that does not go their way (the simulation asks for room in both).
@@ -4467,12 +4510,13 @@ function xStages(G,x){
     if(on.length&&on.length<dr.length)for(const sg of[-1,1]){const inn=sg<0?on[on.length-1]+1:on[0]-1;if(dr.some(k=>sg<0?k<inn&&!on.includes(k):k>inn&&!on.includes(k)))continue;let q=inn;while(q>=0&&q<ns&&wAt(R,q,j)<0.2)q-=sg;
       if(q<0||q>=ns||!R.blk[q][j]||wAt(R,q,j)<1.2)continue;x.part={sg,k:q};if(sg<0){k1=q+1;x.dR=(R.D[q][j]+R.D[q+1][j])/2}else{k0=q;x.dL=(R.D[q][j]+R.D[q+1][j])/2}break}}
   const jsig=x.JN&&x.JN.m.ctrl==='signals'&&!x.JN.rb;
-  let cur=null;
-  const close=()=>{if(cur&&cur.lanes.length){cur.type=x.JN&&x.JN.prot&&cur.lanes.every(l=>l.seg.lane.use==='bike')?(x.type==='un'?'un':'zebra'):jsig?'jsig':x.type==='signal'?'signal':(x.type==='zebra'&&cur.all)?'zebra':'un';x.stages.push(cur)}cur=null};
+  let cur=null;if(x.by&&jsig)x.by=null;
+  const close=()=>{if(cur&&cur.lanes.length){cur.type=x.bk?(jsig?'jsig':x.by?'signal':'zebra'):x.JN&&x.JN.prot&&cur.lanes.every(l=>l.seg.lane.use==='bike')?(x.type==='un'?'un':'zebra'):jsig?'jsig':x.type==='signal'?'signal':(x.type==='zebra'&&cur.all)?'zebra':'un';x.stages.push(cur)}cur=null};
   for(let k=k0;k<k1;k++){
     const w=wAt(R,k,j);if(w<0.2)continue;
     const st=r.strips[k],U=USE[st.use],refuge=(U.lvl&&w>=1)||R.blk[k][j];
-    if(refuge){close();continue}
+    if(x.bk?st.use==='bike'||(U.lvl||R.blk[k][j])&&w>=1.9:refuge){close();continue}
+    if(x.bk&&(U.lvl||!cur&&!U.drive))continue;      // (a narrow verge is no place for a bicycle to wait)
     if(!cur)cur={x,a:R.D[k][j],b:R.D[k+1][j],lanes:[],peds:[],wA:0,wB:0,ua:0,ub:0,all:true};
     cur.b=R.D[k+1][j];
     if(!U.drive||!st.dir)continue;
@@ -4485,7 +4529,7 @@ function xStages(G,x){
       if(sm<lo-0.01||sm>hi+0.01)continue;
       const ix=s=>{let bi=0,bd=1e9;for(let i=0;i<seg.st.length;i++){const d=abs(seg.st[i]-s);if(d<bd){bd=d;bi=i}}return seg.cum[bi]};
       const inside=near>=lo&&near<=hi,pos=inside?max(0.3,ix(near)-1.2):0.3,ln={seg,pos,pc:ix(sm),dc:(R.D[k][j]+R.D[k+1][j])/2,u:0};
-      cur.lanes.push(ln);seg.stops.push({pos,k:'x',st:cur,x,ln});
+      cur.lanes.push(ln);seg.stops.push({pos,k:'x',st:cur,x:x.by||x,ln});
       if(x.strips&&!x.strips.has(st.id))cur.all=false;
     }
   }
@@ -4498,6 +4542,30 @@ function xStages(G,x){
         for(const[ls,d0,d1]of[[a,st.a,mid],[b,mid,st.b]]){const s2=Object.assign({},st,{a:d0,b:d1,lanes:ls,peds:[]});for(const l of ls)for(const sp of l.seg.stops)if(sp.st===st)sp.st=s2;out.push(s2)}
       }else out.push(st)}
     x.stages=out;
+  }
+}
+
+/* ---------- bicycle crossings ----------
+   A crossing for riders (a surface whose x is 'bike') joins the cycleways either side of the traffic it lies across: from each a way over to
+   every one on the other side. It has the stages of any crossing, with the riders on it in the place of walkers: drivers give way to
+   them, or both go by the lights of the junction, or of the signal crossing beside it. A verge or a median is a refuge where a bicycle fits. */
+function bikeCross(G,net,mk,link){
+  for(const R of G.rl)for(const o of bikeX(G,R)){
+    const sm=(o.s0+o.s1)/2,j=jNear(R,sm),at=k=>(R.D[k][j]+R.D[k+1][j])/2,arm=G.jl.filter(JN=>!JN.tr).flatMap(JN=>JN.arms.filter(A=>A.R===R&&(A.end==='a'?o.s0<R.sA+14:o.s1>R.sB-14)).map(A=>[JN,A]))[0];
+    const x={id:'b'+o.m.id,bk:1,R,s0:o.s0,s1:o.s1,type:'un',t:o.m,strips:null,links:[]};if(arm){x.JN=arm[0];x.arm=arm[1]}
+    x.by=net.xings.find(q=>q.R===R&&q.type==='signal'&&q.s0<x.s1+6&&q.s1>x.s0-6)||null;xStages(G,x);
+    for(const st of x.stages){st.x=x.by||x;st.ua=st.a;st.ub=st.b;for(const l of st.lanes)l.u=l.dc}
+    const B=R.lanes.filter(L=>L.bc&&L.bc[o.m.id]);net.xings.push(x);
+    for(const a of B)for(const b of B){
+      const da=at(a.k),db=at(b.k),du=db>da?1:-1,over=x.stages.filter(st=>(st.a-da)*(st.b-db)<0&&(st.a-da)*du>0);if(!over.length)continue;
+      const pick=(L,i,e)=>{for(const q of L.runs)for(const s of q.parts)if(s[e]===i)return s},f=pick(a,a.bc[o.m.id][0],'b'),t=pick(b,b.bc[o.m.id][1],'a');if(!f||!t)continue;
+      const s0=f.st[f.st.length-1],s1=t.st[0],lim=(s,d,q)=>d>0?max(q,s+0.8):min(q,s-0.8),keep=0.45*du*(SIDE.right?1:-1);let c=lim(s0,a.dir,sm+keep);c=lim(s1,-b.dir,c);c=clamp(c,o.s0+0.3,o.s1-0.3);      // (each way keeps to its own side of the band)
+      const P=roundCorners([f.pts[f.pts.length-1],ptAt(R,c,da),ptAt(R,c,db),t.pts[0]],2,0.95),pts=[P[0]];for(let i=1;i<P.length;i++){const m=max(1,ceil(dist(P[i-1],P[i])/1.2));for(let q=1;q<=m;q++)pts.push(mix(P[i-1],P[i],q/m))}
+      const s=mk({id:'B:'+R.id+':'+o.m.id+':'+a.st.id+'>'+b.st.id,kind:'bx',pts,R,x,perm:{bike:1},w:1.1,du,on:[]});link(f,s);link(s,t);x.links.push(s);
+      const way=d=>{let bi=0,bd=1e9;for(let i=0;i<pts.length;i++){const e=dist(pts[i],ptAt(R,c,d));if(e<bd){bd=e;bi=i}}return s.cum[bi]+dot(sub(ptAt(R,c,d),pts[bi]),unit(sub(ptAt(R,c,db),ptAt(R,c,da))))};
+      for(const st of over){const e=[way(du>0?st.a:st.b),way(du>0?st.b:st.a)];s.on.push({st,a:e[0],b:e[1]});s.stops.push({pos:max(0.2,e[0]-0.3),k:'bx',st})}
+      s.stops.sort((p,q)=>p.pos-q.pos);
+      const pv=t.prev.find(p=>p!==s&&p.kind==='lane');if(pv)t.by[s.id]=[{seg:pv,k:'app',next:t,range:12,gap:2}]}      // (and gives way to who is already riding along the cycleway)
   }
 }
 
@@ -4622,7 +4690,7 @@ function buildPed(G){
       for(let q=sg<0?0:ns-1;q>=0&&q<ns;q-=sg){const u=r.strips[q].use;if(u==='walk'){k=q;break}if(!USE[u].lvl)break}
       if(k<0)continue;
       const mid=j=>mix(R.P[k][j],R.P[k+1][j],0.5),marks=[{s:R.sA,end:'a'},{s:R.sB,end:'b'}];
-      for(const x of G.net.xings)if(x.R===R&&(!x.part||x.part.sg===sg))marks.push({s:x.sm,x});
+      for(const x of G.net.xings)if(!x.bk&&x.R===R&&(!x.part||x.part.sg===sg))marks.push({s:x.sm,x});
       // where the kerbside lane has a stop beside this footpath, passengers wait along its edge
       if(G.base.auto)for(const o of G.mk?G.mk.fills:[])if(o.m.kerb==='busstop'&&o.R===R){const L=(R.lanes||[]).find(q=>q.k===o.k0),j=jNear(R,(o.s0+o.s1)/2);let q=o.k0+sg;if(o.k0!==o.k1||L&&L.dir!==-sg||!L&&(R.D[o.k0][j]+R.D[o.k0+1][j])*sg<0)continue;while(q!==k&&r.strips[q]&&(wAt(R,q,j)<0.2||r.strips[q].use==='verge'))q+=sg;
         if(q===k)for(let i=0;i<5;i++)marks.push({s:clamp(sg<0?o.s1-1.2-i*1.5:o.s0+1.2+i*1.5,R.sA+0.5,R.sB-0.5),stop:'S'+o.m.id})}
@@ -4712,7 +4780,7 @@ function netRoutes(G){
         const s=open.splice(bi,1)[0],c=cost.get(s);
         for(const p of s.prev){
           if(!ok(p))continue;
-          const nc=c+tm(p)+(p.kind==='conn'&&p.turn==='R'?4:0)+(p.kind==='pass'?3:0);
+          const nc=c+tm(p)+(p.kind==='conn'&&p.turn==='R'?4:0)+(p.kind==='pass'?3:0)+(p.far&&cls==='bike'?25:0);
           if(!cost.has(p)||nc<cost.get(p)-1e-9){cost.set(p,nc);nx.set(p,s);if(open.indexOf(p)<0)open.push(p)}
         }
       }
@@ -4836,7 +4904,7 @@ class Sim{
   step(dt){
     this.dt=dt;this.t+=dt;
     const f=Math.exp(-dt/90),A=this.acc;for(const k in A)A[k]*=f;
-    this.stepSignals(dt);this.stepTrains(dt);this.spawn(dt);this.stepProps(dt);
+    this.stepSignals(dt);this.stepTrains(dt);this.spawn(dt);this.stepProps(dt);this.stepBikeX();
     const segs=this.G.net.segs;
     for(let q=0;q<segs.length;q++){const vs=segs[q].veh;for(let i=0;i<vs.length;i++){const v=vs[i];if(v.tick===this.t)continue;v.tick=this.t;const n=vs.length;this.stepVeh(v,dt);if(vs.length<n)i--}}
     this.stepPeds(dt);
@@ -5191,12 +5259,16 @@ class Sim{
     if(s.gh&&!bike)for(const g of s.gh)if(g.me!==v&&g.pos>from){const r=g.pos-g.len;if(r<br){br=r;best=g}}
     return best;
   }
+  // riders on a bicycle crossing, and those about to come to it, stand where walkers would on any other
+  stepBikeX(){for(const x of this.G.net.xings)if(x.bk){for(const st of x.stages){st.peds.length=0;st.wA=st.wB=0}
+    for(const s of x.links)for(const v of s.veh)for(const o of s.on){const m=v.pos-v.len/2;if(v.pos>o.a&&v.pos-v.len<o.b){v.cu=(s.du>0?o.st.a:o.st.b)+s.du*(m-o.a);v.du=s.du;o.st.peds.push(v)}else if(v.pos<=o.a&&o.a-v.pos<1.5+v.v*1.4)o.st[s.du>0?'wA':'wB']++}}}
   blocked(v,s,sp,d){
     switch(sp.k){
+      case'bx':this.bw=null;v.spd=3.5;return!this.canCross(v,sp.st);
       case'x':{
-        // yield to people who are in, or about to step into, this lane (not to the whole width of a wide road)
+        // yield to people who are in, or about to step into, this lane (not to the whole width of a wide road; a rider comes faster than a walker)
         const st=sp.st,u=sp.ln.u;this.bw=null;
-        for(const p of st.peds){const ah=(u-p.cu)*p.du;if(ah>-2.3&&ah<5.2){this.bw=p;return true}}
+        for(const p of st.peds){const ah=(u-p.cu)*p.du;if(ah>-2.3&&ah<(p.cls?8.5:5.2)){this.bw=p;return true}}
         const able=d>v.v*v.v/8||v.v<1,near=(st.wA>0&&u-st.ua<7.5)||(st.wB>0&&st.ub-u<7.5);
         // (a vehicle left standing on the crossing by a queue keeps the walkers on the kerb: after a few seconds the others drive on past them, or neither would ever move)
         if(st.type==='zebra'){if(!near||!able)return false;if(v.wt>5){let on=false;for(const ln of st.lanes)if(ln!==sp.ln)this.eachApproach(ln,(w,dd)=>{if(w!==v&&w.v<0.3&&dd<1.2&&dd>=-w.len-1)on=true});if(on)return false}return true}
@@ -5440,7 +5512,7 @@ class Sim{
    every surface laid on it changes it in the order the surfaces lie, so where surfaces overlap only what is on top counts, once. */
 const SOFTM=/grass|bed|mulch|soil|gravel/;
 const groundOn=(b,f,lvl)=>f.walk?(b==='c'?b:'w'):!f.mat?b:SOFTM.test(f.mat)?(fUp(f)||lvl?'g':b):fUp(f)&&fBlock(f)?'n':b==='g'?'w':b;
-const PITS={tree:1,shrub:1.5,planterbox:1.2};                                 // ground a plant takes out of the paving it stands in, m²
+const PITS={tree:1,shrub:1.5,planterbox:1.2,raingarden:4.4};                                 // ground a plant takes out of the paving it stands in, m²
 // Areas of a set of overlapping polygons: cb(the indices of the polygons over a piece, its area) for every piece. The plane is cut into bands
 // at every corner and every crossing, inside which the edges are straight and in a fixed order (turned a little, so no edge lies along a band).
 function polyPieces(Ps,cb){
@@ -5490,7 +5562,7 @@ function staticMeasures(G){
     });
     bikeLen+=min(1,hasBike)*len;
   }
-  for(const o of G.mk?G.mk.fills:[])if(o.m.x)cross++;
+  for(const o of G.mk?G.mk.fills:[])if(o.m.x&&o.m.x!=='bike')cross++;
   const ground=groundAreas(G);green+=ground.green;
   for(const JN of G.jl)if(JN.rb)green+=PI*JN.ri*JN.ri;
   const walkArea=ground.walk;let nx=0,xlen=null,rest=0;
@@ -5833,8 +5905,10 @@ function seedTreat(D,G,use,roadId,pick,s0,s1,fin){
 // meadow planting on a park: the artwork's meadow (drawn for a park of ATLAS_MEADOW metres) laid from the park's corner and repeated
 // along a longer park, cut to the park's own ground
 let MEADOW_N=0;
-function meadow(x,y,w,h){const id='mdw'+(MEADOW_N++%64);let s='<clipPath id="'+id+'"><rect x="'+n3(x)+'" y="'+n3(y)+'" width="'+n3(w)+'" height="'+n3(h)+'"/></clipPath><g clip-path="url(#'+id+')">';
-  for(let a=0;a<w;a+=ATLAS_MEADOW[0])for(let b=0;b<h;b+=ATLAS_MEADOW[1])s+='<use href="#meadow-art" x="'+n3(x+a)+'" y="'+n3(y+b)+'"/>';return s+'</g>'}
+// (side: where another park lies beside it, -1 left, 1 right. The pieces of both are laid from the line between them and drawn over it from either
+// side, each cut to its own ground, so a planting that stands across the line is whole)
+function meadow(x,y,w,h,side){const id='mdw'+(MEADOW_N++%64),[A,B]=ATLAS_MEADOW;let s='<clipPath id="'+id+'"><rect x="'+n3(x)+'" y="'+n3(y)+'" width="'+n3(w)+'" height="'+n3(h)+'"/></clipPath><g clip-path="url(#'+id+')">';
+  for(let a=side>0?w-ceil(w/A)*A:side<0?-A:0;a<w+(side>0?0.01:0);a+=A)for(let b=0;b<h;b+=B)s+='<use href="#meadow-art" x="'+n3(x+a)+'" y="'+n3(y+b)+'"/>';return s+'</g>'}
 const scnArt=()=>({hipRoof,roofShade,flatRoof,solar,bench,carAt});
 function scnReserve(G){
   const out=[],put=P=>{if(!P||P.length<3)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of P){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}out.push({P,bb:[x0,y0,x1,y1]})};
@@ -5856,6 +5930,10 @@ function scnBoxHit(b,polys){
 function scnHide(G){
   const b=G.base;G.hid=new Set();G.resSig='';if(!b||!b.units||!b.prot)return false;
   const polys=G.res=scnReserve(G);let sg=polys.length;for(const q of polys)sg+=round((q.bb[0]+q.bb[1]*3+q.bb[2]*7+q.bb[3]*13)*10)+round(polyArea(q.P)*20);G.resSig=String(sg);
+  // resSig only says whether the street still stands as the place was laid out. What is worked out once for a property line is kept under
+  // resV, which stays the same only while every number it can depend on does (copied: a car park's site is moved in place)
+  const now=numsOf(polys.map(q=>q.P).concat(G.jl.flatMap(JN=>(JN.corners||[]).map(C=>C.prop||[])))),o=b._res;now.push(polys.length);for(const q of polys)now.push(q.cp?q.lot==null?3:2-q.lot:0);
+  G.resV=(o&&sameNums(o.now,now)?o:b._res={now,v:(o?o.v:0)+1}).v;
   G.lot=LOT.fit(G,polys);for(const i of G.lot.off)G.hid.add(i);
   let ch=false;for(const p of b.prot){const off=p.u!=null&&G.hid.has(p.u);if(!!p.off!==off){p.off=off;ch=true}}
   return ch;
@@ -5932,7 +6010,7 @@ function sceneGround(L,G,base,rnd,m){
         }
       }
     }else if(kind==='park'){
-      s+=rc(gx0,gy0,gw,gh,ART.tex.field)+meadow(gx0,gy0,gw,gh);
+      const pp=inner&&lotKind(L.lots[west?i+1:i-1])==='park',a0=pp&&!west?xs:gx0,aw=(pp&&west?xs:gx1)-a0;s+=rc(a0,gy0,aw,gh,ART.tex.field)+meadow(a0,gy0,aw,gh,pp?(west?1:-1):0);
       // The path comes straight in from the walking access on this frontage, turns along the park and leaves at the back; a branch
       // returns towards the street and leaves at the side. Every end meets the footpath or the edge of the map.
       const de=base.dests[i],Rd=de&&G.roads[de.road],ax=clamp(Rd?ptAt(Rd,de.s,0)[0]:x0+w/2,x0+3.5,x1-3.5),sg=ax<(x0+x1)/2?1:-1,far=sg>0?x1:x0,run=abs(far-ax);
@@ -6182,7 +6260,8 @@ LOT.near=(L,p,far)=>{let bd=far,q=null;for(const s of L){const b=s.bb;if(p[0]<b[
 LOT.stand=(b,p)=>{const f=LOT.near(b.front0||[],p,LOT.DEEP);if(!f)return null;const t=unit(f.v);let n=[-t[1],t[0]];if(f.end){const q=add(f.q,mul(t,f.end*0.3));if(dot(sub(p,q),n)<0)n=mul(n,-1);return scnIn(p,b.land0||[])?null:{q,n,d:dot(sub(p,q),n)}}
   if(f.d>0.3)n=unit(sub(p,f.q));if(scnIn(p,b.land0||[]))return null;if(f.d<=0.3&&scnIn(add(f.q,mul(n,0.4)),b.land0||[]))n=mul(n,-1);return{q:f.q,n,d:f.d}};
 // how far the line has moved at a place on it: positive into the land, negative back towards the street
-LOT.shift=(polys,q,n)=>{const at=t=>scnIn([q[0]+n[0]*t,q[1]+n[1]*t],polys),st=0.4;let a,b;
+LOT.shift=(all,q,n)=>{const e=LOT.DEEP+1,x0=q[0]-abs(n[0])*e,x1=q[0]+abs(n[0])*e,y0=q[1]-abs(n[1])*e,y1=q[1]+abs(n[1])*e,polys=all.filter(({bb})=>bb[0]<=x1&&bb[2]>=x0&&bb[1]<=y1&&bb[3]>=y0),      // (only the ground the way in passes over)
+    at=t=>scnIn([q[0]+n[0]*t,q[1]+n[1]*t],polys),st=0.4;let a,b;
   if(at(0.06)){a=0.06;for(b=a+st;b<LOT.DEEP&&(at(b)||at(b+0.3)||at(b+0.6));b+=st)a=b;if(b>=LOT.DEEP)return LOT.DEEP}
   else{b=0.06;for(a=b-st;a>-LOT.DEEP&&!at(a);a-=st)b=a;if(a<=-LOT.DEEP)return 0}
   for(let i=0;i<7;i++){const m=(a+b)/2;if(at(m))a=m;else b=m}return abs(b)<0.09?0:b};
@@ -6190,7 +6269,7 @@ const boxIn=(p,b,m)=>p[0]>b[0]-m&&p[0]<b[2]+m&&p[1]>b[1]-m&&p[1]<b[3]+m;
 // The whole place against the street as it now stands: G.lot={off: units gone, hit: buildings in the way, mv: how far each unit moves,
 // live: the buildings that stand, d: shift by unit}. Worked out once for each property line.
 LOT.fit=(G,polys)=>{
-  const b=G.base,U=b.units||[],clr=new Set(G.D.clear||[]),sites=polys.filter(q=>q.cp&&!q.lot&&q.lot!=null),land=polys.filter(q=>!q.cp),cut=(b.prot||[]).filter(p=>p.cut&&p.u!=null).map(p=>p.u),key=G.resSig+'|'+[...clr].join()+'|'+sites.map(q=>q.P.join()).join()+'|'+cut.join();
+  const b=G.base,U=b.units||[],clr=new Set(G.D.clear||[]),sites=polys.filter(q=>q.cp&&!q.lot&&q.lot!=null),land=polys.filter(q=>!q.cp),cut=(b.prot||[]).filter(p=>p.cut&&p.u!=null).map(p=>p.u),key=G.resV+'|'+[...clr].join()+'|'+cut.join();
   if(b._lot&&b._lot.key===key)return b._lot;const o=b._lot={key,off:new Set(),hit:[],mv:{},sh:{},live:[],cut},same=!b.front0||G.resSig===b.resSig&&!sites.length;
   U.forEach((u,i)=>{if(u.k!=='bld')return;if(sites.length&&u.b.some(q=>scnBoxHit(q,sites)))o.off.add(i);else if(!same&&(!u.h0&&u.b.some(q=>scnBoxHit(q,land))||cut.includes(i))){if(clr.has(u.key))o.off.add(i);else o.hit.push(i)}else o.live.push(i)});
   if(same)return o;
@@ -6214,11 +6293,13 @@ LOT.move=(G,t,p)=>{const b=G.base;if(!G.lot||G.resSig===b.resSig)return p;const 
    A line that ran along the frontage is set up again along the line as it now runs, at the distance it had, with the openings it had,
    its posts evenly spaced over its new length. A line that ran back from the street is cut off at the property line, or carried on to it. */
 LOT.fences=G=>{
-  const b=G.base,F=fenceSet(),all=G.res||[],land=all.filter(q=>!q.cp),sites=all.filter(q=>q.cp),bnd=LOT.lines(G),lot=G.lot||{live:[]},walls=lot.live.flatMap(i=>b.units[i].b),gone=[...(lot.off||[])].filter(i=>b.units[i]&&b.units[i].k==='bld').flatMap(i=>b.units[i].plot?[b.units[i].plot]:[]);
+  const b=G.base,F=fenceSet(),res=G.res||[],sites=res.filter(q=>q.cp),bnd=LOT.lines(G),lot=G.lot||{live:[]},walls=lot.live.flatMap(i=>b.units[i].b),gone=[...(lot.off||[])].filter(i=>b.units[i]&&b.units[i].k==='bld').flatMap(i=>b.units[i].plot?[b.units[i].plot]:[]);
   const put=(l,f)=>{l=simp(l,0.03);if(l.length>1&&cumLen(l)[l.length-1]>(f.kind==='hedge'?1.1:0.5))F.add(l,f.kind,f.u)};
   // the place d behind the line nearest to p
-  const lay=(p,d)=>{const q=LOT.near(bnd,p,9);if(!q)return null;const t=unit(q.v);for(const sg of[1,-1]){const c=add(q.q,mul([-t[1],t[0]],sg*d));if(!scnIn(c,land))return c}return null};
+  let land,all,lines;const lay=(p,d)=>{const q=LOT.near(lines,p,9);if(!q)return null;const t=unit(q.v);for(const sg of[1,-1]){const c=add(q.q,mul([-t[1],t[0]],sg*d));if(!scnIn(c,land))return c}return null};
   for(const f of b.fences||[])for(let i=0;i<f.pts.length-1;i++){const a=f.pts[i],c=f.pts[i+1],L=dist(a,c);if(L<0.05)continue;const u=mul(sub(c,a),1/L);if(gone.some(q=>boxIn(mix(a,c,0.5),q,0.05))&&!f.shared)continue;
+    // (a line moves by no more than LOT.DEEP: only the ground and the frontage within reach of it are looked at)
+    const e=2*LOT.DEEP+2,x0=min(a[0],c[0])-e,x1=max(a[0],c[0])+e,y0=min(a[1],c[1])-e,y1=max(a[1],c[1])+e,by=({bb})=>bb[0]<=x1&&bb[2]>=x0&&bb[1]<=y1&&bb[3]>=y0;all=res.filter(by);land=all.filter(q=>!q.cp);lines=bnd.filter(by);
     const ck=f._s=f._s||{},st=ck[i]=ck[i]||(()=>{const n=max(1,ceil(L/0.5)),o=[];for(let k=0;k<=n;k++){const p=mix(a,c,k/n),s=LOT.stand(b,p);o.push({p,s:s&&s.d<LOT.FRONT&&abs(dot(s.n,u))<0.5?s:null,e:s})}return o})();
     let run=[];const end=()=>{put(run,f);run=[]};
     for(let k=0;k<st.length;k++){const q=st[k];let z=null;
@@ -6380,7 +6461,7 @@ function costOf(){
       f.x==='signal'?45:f.perm?8:blkd?area*1.1+4:up?area*0.5+4:area*0.12+0.5);
   }
   let nl=0;for(const k in D.lines)if(D.lines[k]!==D0.lines[k])nl++;add('Road markings',nl*0.8);
-  const o0=new Set(D0.objs.map(o=>o.id));for(const o of D.objs)if(!o0.has(o.id))add(OBJ[o.t].green?'Landscaping':'Street furniture',{tree:1.6,light:2.5,shelter:9}[o.t]||0.8);
+  const o0=new Set(D0.objs.map(o=>o.id));for(const o of D.objs)if(!o0.has(o.id))add(OBJ[o.t].green?'Landscaping':'Street furniture',{tree:1.6,light:2.5,shelter:9,raingarden:4}[o.t]||0.8);
   K.cost(G,D0,add);K.costLines(G,D0,add);
   let tot=0;for(const k in it)tot+=it[k];return{it,tot:round(tot)};
 }
@@ -6892,7 +6973,9 @@ function carArt(col,cross){
     '<rect x="-40" y="-14.880" width="3" height="8" rx="1" fill="#BD5346"/><rect x="-40" y="6.880" width="3" height="8" rx="1" fill="#BD5346"/></g>'+
     '<g class="d1" fill="'+col+'"><rect x="12" y="-20.880" width="5" height="4" rx="2"/><rect x="12" y="16.880" width="5" height="4" rx="2"/></g>';
 }
-function vehBody(type,col){
+// (a tram is three groups, each drawn back from its own nose; the frame loop turns them to the rails. rear: lamps for the last of them)
+const tramSec=(L,f)=>[0,1,2].map(i=>'<g class="sec" transform="translate('+n3(-i*L/3)+' 0)">'+f(i,L/3)+'</g>').join('');
+function vehBody(type,col,rear){
   const T=VT[type],L=T.len,W=T.w,h=W/2,G=ART.glass;
   if(type==='car'||type==='amb')return'<g transform="translate('+n3(-L/2)+' 0) scale('+n3(L/80)+' '+n3(W/36)+')">'+carArt(col,type==='amb')+'</g>';
   if(type==='bike')return rc(-1.75,-0.045,1.7,0.09,G,0.04)+rc(-1.1,-0.31,0.44,0.62,col,0.22)+'<circle cx="-0.92" r="0.2" fill="'+ART.skin+'"/>';
@@ -6902,17 +6985,17 @@ function vehBody(type,col){
   if(type==='bus')                                             // a long light roof, dark end windscreens, a route colour strip, two roof units
     return rc(-L,-h,L,W,'#F8F3E4',0.6)+rc(-L+0.25,-h+0.14,L-0.5,W-0.28,G,0.5)+rc(-L+0.95,-h+0.14,L-2.15,W-0.28,'#F8F3E4',0.2)+rc(-L+0.95,-0.2,L-2.15,0.4,'#E67661')+
       '<g class="d1">'+rc(-L*0.36,-0.55,1.5,1.1,'#C8D2CE',0.15)+rc(-L*0.74,-0.55,1.5,1.1,'#C8D2CE',0.15)+'</g>'+lamps;
-  if(type==='tram'){                                           // three connected sections that share one roof line
-    let s=rc(-L,-h,L,W,G,0.9);const n=3,sl=(L-0.9)/n;
-    for(let i=0;i<n;i++){const x=-L+0.45+i*sl;s+=rc(x+0.12,-h+0.12,sl-0.24,W-0.24,'#F8F3E4',0.25)+rc(x+0.12,-0.19,sl-0.24,0.38,'#50988B')+'<g class="d1">'+rc(x+sl/2-0.9,-0.6,1.8,1.2,'#C8D2CE',0.15)+'</g>'}
-    return s+lamps;
-  }
+  if(type==='tram')                                            // three sections that share one roof line, with a bellows behind each of the first two
+    return tramSec(L,(i,l)=>(i<2?'<circle cx="'+n3(-l)+'" r="'+n3(h-0.14)+'" fill="'+ART.glass+'"/>':'')+rc(-l,-h,l,W,G,i===1?0.3:0.7)+
+      rc(-l+(i===2?0.55:0.14),-h+0.12,l-(i===1?0.28:0.69),W-0.24,'#F8F3E4',0.25)+rc(-l+(i===2?0.55:0.14),-0.19,l-(i===1?0.28:0.69),0.38,'#50988B')+'<g class="d1">'+rc(-l/2-0.9,-0.6,1.8,1.2,'#C8D2CE',0.15)+'</g>'+
+      (i===1?'':'<g class="d2">'+[-h+0.2,h-0.7].map(y=>i?rc(-l,y,0.14,0.5,'#BD5346',0.05):rc(-0.16,y,0.16,0.5,'#FFF6CC',0.07)).join('')+'</g>')+(i===2&&rear||''));
   return'';
 }
 // the shadow footprint in the same local frame: it turns with the vehicle and is then moved by SH_CAR, which never turns
 function vehShade(type){
   const T=VT[type],L=T.len,W=T.w;
   if(type==='bike')return rc(-1.7,-0.3,1.6,0.6,ART.shade,0.3,' opacity=".2"');
+  if(type==='tram')return'<g opacity=".27">'+tramSec(L,(i,l)=>rc(-l,-W*19/36,l+(i?0.3:0),W*38/36,ART.shade,0.4))+'</g>';
   return rc(-L,-W*19/36,L,W*38/36,ART.shade,type==='car'||type==='amb'?L*11/80:0.6,' opacity=".27"');
 }
 // a vehicle that does not move this frame (kerbside bay, car park, driveway): the same body, the same shadow rule
@@ -6999,7 +7082,7 @@ const PLANT={SP:['Myrtle','Olive','Blue gum','Sage','Forest','Wattle'],CLS:['Sap
   // which species grow where: weights for Myrtle, Olive, Blue gum, Sage, Forest, Wattle
   W:{street:[50,14,8,10,11,7],sunny:[20,48,4,10,8,10],big:[20,8,48,4,13,7],garden:[14,14,5,45,12,10],park:[10,8,18,15,42,7],civic:[30,14,8,10,31,7]},
   TILE:{sh:{n:6,a:1.5,b:0.55},gc:{n:4,a:1.3,b:0.45},bd:{n:4,a:1.3,b:1.3}},BED:'#8FA66B'};
-PLANT.u=(key,salt)=>{let h=(hash(key)+(salt||0)*0x9e3779b9)>>>0;h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return(h>>>0)/4294967296};
+PLANT.u=(key,salt)=>{if(key!==PLANT.uk){PLANT.uk=key;PLANT.uh=hash(key)}let h=(PLANT.uh+(salt||0)*0x9e3779b9)>>>0;h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return(h>>>0)/4294967296};
 PLANT.dia=u=>{const Q=PLANT.Q;for(let i=1;i<Q.length;i++)if(u<=Q[i][0])return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*(u-Q[i-1][0])/(Q[i][0]-Q[i-1][0]);return 10};
 PLANT.cdf=d=>{const Q=PLANT.Q;if(d<=1.5)return 0;for(let i=1;i<Q.length;i++)if(d<=Q[i][1])return Q[i-1][0]+(Q[i][0]-Q[i-1][0])*(d-Q[i-1][1])/(Q[i][1]-Q[i-1][1]);return 1};
 PLANT.cls=d=>d<2.5?0:d<3.5?1:d<5?2:d<7?3:4;
@@ -7124,6 +7207,7 @@ PLANT.road=G=>{
     const exS={'-1':[],'1':[],'0':[]},exT={'-1':[],'1':[],'0':[]};
     for(const p of prot){if(p.road!==R.id||p.off)continue;if(p.t==='tree'){exT[p.side].push([p.s-6,p.s+6]);continue}const hw=ACC.dim(p).hw+(ACC.dim(p).fd?ACC.dim(p).fl:0);exS[p.side].push([p.s-hw-0.7,p.s+hw+0.7]);exT[p.side].push([p.s-hw-2.2,p.s+hw+2.2])}
     for(const cp of D.parks||[])for(const a of cp.acc||[])if(a.road===R.id){exS[a.side].push([a.s-6.2,a.s+6.2]);exT[a.side].push([a.s-8,a.s+8])}
+    for(const rl of base.rail||[])for(let i=1;i<rl.pts.length;i++)for(let k=0;k<R.al.length-1;k++){const p=rl.pts[i-1],t=lineX(p,sub(rl.pts[i],p),R.al[k],sub(R.al[k+1],R.al[k]));if(!t||t[0]<0||t[0]>1||t[1]<0||t[1]>1)continue;const s=R.cum[k]+t[1]*(R.cum[k+1]-R.cum[k]);for(const sd of[-1,0,1]){exS[sd].push([s-4.2,s+4.2]);exT[sd].push([s-6,s+6])}}      // a railway
     for(const x of xs)for(const sd of[-1,0,1]){exS[sd].push([x.s0-1.6,x.s1+1.6]);exT[sd].push([x.s0-3.6,x.s1+3.6])}
     for(const e of['a','b']){const JN=endJ[R.id+e];if(!JN)continue;const at=e==='a'?R.sA:R.sB,sg=e==='a'?1:-1;
       for(const sd of[-1,1]){exS[sd].push(sg>0?[-1e9,at+5]:[at-5,1e9]);exT[sd].push(sg>0?[-1e9,at+7]:[at-7,1e9])}
@@ -7230,14 +7314,17 @@ PLANT.rim=(G,P)=>{
     // stands there (the back of a footpath). Stretches that meet at a corner are mitred, and all that hang together are one bed.
     const n=Q.length,SD=Q.map((a,ei)=>{const b=Q[(ei+1)%n],L=dist(a,b),u=L>0.01?unit(sub(b,a)):[1,0],nn=[u[1]*sg,-u[0]*sg],at=(q,d)=>add(add(a,mul(u,q)),mul(nn,d)),o={a,b,L,u,nn,at,ei,iv:[]};if(L<1.5)return o;
       const ds=[];for(let q=0.5;q<L;q+=1){let d=0.3;if(!okP(at(q,d)))continue;while(d<2.3&&okP(at(q,d+0.25)))d+=0.25;let hi=d+0.25;if(d<2.3)for(let k=0;k<5;k++){const m=(d+hi)/2;okP(at(q,m))?d=m:hi=m}ds.push(d)}
-      ds.sort((x,y)=>x-y);if(!ds.length)return o;o.W=clamp(ds[floor(ds.length*0.25)]-KERB.w/2,0.9,2);
+      ds.sort((x,y)=>x-y);if(!ds.length)return o;{const d=ds[floor(ds.length*0.25)];o.W=clamp(d-KERB.w/2,0.9,d<2.3?2.3:2)}      // (a footpath a few centimetres beyond the 2 m is reached, not left with a kerb of its own beside it)
       const ok=q=>okP(at(q,0.35))&&okP(at(q,o.W*0.55))&&okP(at(q,o.W+0.1)),edge=(g,h)=>{for(let k=0;k<5;k++){const m=(g+h)/2;ok(m)?g=m:h=m}return g};let q0=null,last=null;      // (a stretch ends its own kerb short of what stops it)
       for(let q=0.05;;q=min(L-0.05,q+0.5)){const g=ok(q);if(g&&q0==null)q0=last==null?0:edge(q,last)+KERB.w;if((!g||q>=L-0.05)&&q0!=null){o.iv.push([q0,g?L:edge(last,q)-KERB.w]);q0=null}last=q;if(q>=L-0.05)break}
       return o});
     const meet=(o,p)=>{const x=lineX(o.at(0,o.W),o.u,p.at(0,p.W),p.u);return x&&abs(crs(o.u,p.u))>0.05&&x[0]>o.L-4&&x[0]<o.L+4&&x[1]>-4&&x[1]<p.L?o.at(x[0],o.W):abs(crs(o.u,p.u))<=0.05&&abs(o.W-p.W)<0.05?o.at(o.L,o.W):null};
     // (a corner of the site cut off for a street corner: the bed runs round it in one bend, as large as the kerb there asks for)
     SD.forEach((c,i)=>{const o=SD[(i+n-1)%n],p=SD[(i+1)%n],e=o.iv[o.iv.length-1],f=p.iv[0];if(n<4||c.L>4||c.L<0.3||!e||!f||e[1]<o.L-1.5||f[0]>1.5)return;const x=lineX(o.at(0,o.W),o.u,p.at(0,p.W),p.u);if(!x||x[0]<o.L-1||x[1]>1)return;const X=o.at(x[0],o.W);
-      for(let t=0.6;t<9;t+=0.4){const l=roundCorners([add(X,mul(o.u,-9.1)),X,add(X,mul(p.u,9.1))],t,1).slice(1,-1);if(l.every(q=>okP(q))){e[1]=o.L;f[0]=0;e.nx=f;f.pv=e;e.x=l;e.via=1;f.x0=l[l.length-1];c.iv=[];c.cut=1;break}}});
+      // (where that is a corner of the street, the footpath's own kerb there is the edge of the bed)
+      const off=(q,z)=>dot(sub(q,z.at(0,z.W)),z.nn),on=(q,z)=>abs(off(q,z))<0.4,bk=G.jl.flatMap(J=>J.corners.map(C=>C.back)).filter(l=>l&&l.length>2&&dist(l[0],l[l.length-1])>1.5).map(l=>on(l[0],o)&&on(l[l.length-1],p)?l:on(l[0],p)&&on(l[l.length-1],o)?l.slice().reverse():null).find(l=>l&&dist(l[l.length>>1],X)<6);
+      if(bk){const m=bk.length-1,l=bk.map(q=>[o,p].reduce((a,z)=>add(a,mul(z.nn,-max(0,off(a,z)))),q));if(l.every(q=>!inPoly(q,Q))){e[1]=o.L;f[0]=0;e.nx=f;f.pv=e;e.x=l;e.via=1;f.x0=l[m];c.iv=[];c.cut=1;return}}
+      for(let t=okP(add(X,mul(unit(add(o.nn,p.nn)),0.05)))?0.02:0.6;t<9;t+=0.4){const l=roundCorners([add(X,mul(o.u,-9.1)),X,add(X,mul(p.u,9.1))],t,1).slice(1,-1);if(l.every(q=>okP(q))){e[1]=o.L;f[0]=0;e.nx=f;f.pv=e;e.x=l;e.via=1;f.x0=l[l.length-1];c.iv=[];c.cut=1;break}}});
     SD.forEach((o,i)=>{const p=SD[(i+1)%n],e=o.iv[o.iv.length-1],f=p.iv[0];if(!e||!f||e[1]<o.L||f[0]>0)return;if(o.cut||p.cut)return;const x=meet(o,p);if(x&&okP(add(x,mul(unit(add(o.nn,p.nn)),0.05)))){e.nx=f;f.pv=e;e.x=x;f.x0=x}});
     for(const o of SD)o.iv=o.iv.filter(e=>e[1]-e[0]>=4||e.nx&&e.pv||((e.nx||e.pv)&&e[1]-e[0]>=1.5));for(const o of SD)for(const e of o.iv){e.o=o;const has=z=>z&&SD.some(q=>q.iv.includes(z));if(!has(e.nx))e.nx=e.x=e.via=null;if(!has(e.pv))e.pv=e.x0=null}
     const seen=new Set();for(const o of SD)for(const e0 of o.iv){if(seen.has(e0))continue;let e=e0;while(e.pv&&e.pv!==e0)e=e.pv;const loop=!!e.pv,st=e,inn=[],out=[];
@@ -7358,7 +7445,9 @@ PLANT.scene=G=>{
   const cps=(G.D.parks||[]).map(cp=>cp.site),gone=p=>{const q=vx(p);return cps.some(s=>inPoly(q,s))||scnIn(q,G.res||[])};
   for(const t of S.trees){if(t.u!=null){if(G.hid&&G.hid.has(t.u))continue;const m=G.lot&&G.lot.mv[t.u];P.trees.push(m?Object.assign({},t,{x:t.x+SIDE.sx()*m[0],y:t.y+m[1]}):t);continue}
     const p=vx([t.x,t.y]),z=cps.some(s=>inPoly(p,s))?null:LOT.move(G,t,p);if(z)P.trees.push(z===p?t:Object.assign({},t,{x:SIDE.vx(z[0]),y:z[1]}))}
-  for(const b of S.beds){const[a,c,d,e]=b.box;if([[a,c],[d,c],[d,e],[a,e],[(a+d)/2,(c+e)/2],[(a+d)/2,c],[(a+d)/2,e]].some(gone))continue;PLANT.fill(P,b.poly,b.cfg,b.key,'private',min(d-a,e-c))}
+  for(const b of S.beds){const[a,c,d,e]=b.box;if([[a,c],[d,c],[d,e],[a,e],[(a+d)/2,(c+e)/2],[(a+d)/2,c],[(a+d)/2,e]].some(gone))continue;
+    // (a bed of the place never changes: it is planted once, and is there or not)
+    const F=b.f||(b.f=PLANT.set());if(!F.areas.length)PLANT.fill(F,b.poly,b.cfg,b.key,'private',min(d-a,e-c));for(const k of['areas','beds','tiles'])for(const q of F[k])P[k].push(q)}
   return P;
 };
 
@@ -7374,14 +7463,14 @@ PLANT.svg=(P,own)=>{
   for(const q of P.pits)low+='<g transform="translate('+q.p[0]+' '+q.p[1]+') rotate('+q.a+')"><rect x="-.72" y="-.72" width="1.44" height="1.44" rx=".06" fill="'+FINC.soil+'" stroke="'+ART.kerb+'" stroke-width=".14"/><path d="M-.65 .65V-.65H.65" fill="none" stroke="'+ART.shade+'" stroke-width=".1" opacity=".3"/></g>';
   if(P.rims.length){const d=P.rims.map(q=>pth(q,1)).join('');low='<g class="pl-rim">'+KERB.round(d).join('')+'<path d="'+d+'" style="stroke:'+KERB.ink+';stroke-width:'+KERB.line+'" fill="'+ART.lawn+'"/></g>'+low}      // (kerb first, then the ground, so two sides meeting at a corner read as one bed)
   low+=under(P.soft,'.5','.56')+under(P.beds,'.88','.3');
-  let tl='';for(const t of P.tiles){const h='<use href="#'+t.t+'" transform="translate('+f2(t.x)+' '+f2(t.y)+') rotate('+t.a+')'+(t.s!==1?' scale('+t.s+')':'')+'"/>';if(t.cn)ct+=h;else tl+=h}
+  let tl='';for(const t of P.tiles){const h=t.h||(t.h='<use href="#'+t.t+'" transform="translate('+f2(t.x)+' '+f2(t.y)+') rotate('+t.a+')'+(t.s!==1?' scale('+t.s+')':'')+'"/>');if(t.cn)ct+=h;else tl+=h}
   if(ct)ct='<clipPath id="plc-c">'+cc+'</clipPath><g clip-path="url(#plc-c)">'+ct+'</g>';
   if(tl)low+='<clipPath id="'+id+'">'+cl+'</clipPath><g class="pl-low" clip-path="url(#'+id+')">'+tl+'</g>';
   const flip=SIDE.right&&!own;
-  for(const t of P.trees.slice().sort((a,b)=>a.r-b.r||a.y-b.y)){{const r=n3(t.r*0.975),cx=t.x+(own?1:SIDE.sx())*t.r*0.2;sh+='M'+n3(cx-t.r*0.975)+' '+n3(t.y+t.r*0.3)+'a'+r+' '+r+' 0 1 0 '+n3(2*t.r*0.975)+' 0a'+r+' '+r+' 0 1 0 '+n3(-2*t.r*0.975)+' 0z'}
+  const list=P.trees.slice().sort((a,b)=>a.r-b.r||a.y-b.y);for(const t of list){{const r=n3(t.r*0.975),cx=t.x+(own?1:SIDE.sx())*t.r*0.2;sh+='M'+n3(cx-t.r*0.975)+' '+n3(t.y+t.r*0.3)+'a'+r+' '+r+' 0 1 0 '+n3(2*t.r*0.975)+' 0a'+r+' '+r+' 0 1 0 '+n3(-2*t.r*0.975)+' 0z'}
     cr+='<use href="#tree'+t.sp+'" class="pl-c" opacity="'+t.op+'" transform="translate('+n3(t.x)+' '+n3(t.y)+')'+(t.rot?' rotate('+t.rot+')':'')+' scale('+(flip?'-':'')+(t.r/40).toFixed(4)+(flip?' '+(t.r/40).toFixed(4):'')+')"/>'}
   return{low,corner:ct,shade:sh?'<path class="pl-sh" fill="'+ART.shade+'" fill-opacity=".17" d="'+sh+'"/>':'',      // all the shadows are one shape: where two overlap the ground is no darker
-    crowns:cr,list:P.trees.slice().sort((a,b)=>a.r-b.r||a.y-b.y)};
+    crowns:cr,list};
 };
 // The canopy layer of the whole map: street trees, the scenery's trees, car park trees. Each canopy is one element whose opacity
 // is its maturity's; PLANT.focus lowers it over whatever is being edited.
@@ -7389,7 +7478,7 @@ PLANT.live=[];PLANT.zq=10.5;
 PLANT.draw=(G,extra)=>{
   const P=G.plant=PLANT.road(G),S=G.plantScn=PLANT.scene(G);if(extra)for(const t of extra)P.trees.push(t);
   const a=PLANT.svg(P),b=PLANT.svg(S,1),el=$('L-canopy');
-  if(el){el.innerHTML='<g class="pl-road">'+a.crowns+'</g>'+SIDE.art('<g class="pl-scn">'+b.crowns+'</g>');
+  if(el){svgSet(el,'<g class="pl-road">'+a.crowns+'</g>'+SIDE.art('<g class="pl-scn">'+b.crowns+'</g>'));
     const A_=el.querySelectorAll('.pl-road>.pl-c'),B_=el.querySelectorAll('.pl-scn .pl-c'),was=new Set(PLANT.live.filter(t=>t.on).map(t=>round(t.x*10)+','+round(t.y*10)));PLANT.live=[];
     a.list.forEach((t,i)=>PLANT.live.push({x:t.x,y:t.y,r:t.r,op:t.op,el:A_[i],on:0}));b.list.forEach((t,i)=>PLANT.live.push({x:SIDE.vx(t.x),y:t.y,r:t.r,op:t.op,el:B_[i],on:0}));PLANT.fsig=null;
     // a canopy that was faded stays faded through a redraw (no flicker while a handle is dragged); PLANT.focus then eases whatever changes
@@ -7399,7 +7488,7 @@ PLANT.draw=(G,extra)=>{
 // Level of detail for the shrubs and the tree shadows: at ordinary zoom all the low planting of the map is one picture, made once from the pieces and
 // made again only when the planting itself changes (never per frame). Until it exists, and close up, the pieces are drawn.
 PLANT.bake=low=>{
-  const el=$('L-plant');PLANT.want=low;clearTimeout(PLANT.bt);if(!el)return;el.classList.remove('baked');if(!low||typeof Image==='undefined')return;
+  const el=$('L-plant');PLANT.want=low;clearTimeout(PLANT.bt);if(!el)return;el.classList.remove('baked');for(const e of el.querySelectorAll('.pl-pic'))e.remove();if(!low||typeof Image==='undefined')return;
   // (the picture serves up to 1.6 times its own scale; closer than that the pieces are drawn)
   const show=()=>{el.insertAdjacentHTML('afterbegin',PLANT.pic.img);el.classList.add('baked');PLANT.zq=PLANT.pic.q*1.6;if(A.view)$('map').classList.toggle('zq',A.view.k<PLANT.zq)};
   if(PLANT.pic&&PLANT.pic.key===low)return show();
@@ -7467,9 +7556,14 @@ const KERB={w:0.256,line:0.034,ink:'#777E73',sx:0.2,sy:0.31,
   // the parts of a line that stand clear of another kerb (where a strip runs out the two are one)
   apart(l,K){const o=[];let run=[];for(const p of l){if(polyDist(p,K)>=KERB.w*0.9)run.push(p);else{if(run.length>1)o.push(run);run=[]}}if(run.length>1)o.push(run);return o},
   // what is left of a line outside some areas
-  less(pl,areas){let out=[pl];for(const P of areas){const nx=[];for(const l of out){let run=[l[0]],o=!pip(l[0],P);
-      for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],ts=[];for(let k=0;k<P.length;k++){const c=P[k],e=P[(k+1)%P.length],r=sub(b,a),s=sub(e,c),D=crs(r,s);if(abs(D)<1e-9)continue;const t=crs(sub(c,a),s)/D,u=crs(sub(c,a),r)/D;if(t>0&&t<1&&u>=0&&u<1)ts.push(t)}
-        ts.sort((x,y)=>x-y);let t0=0;for(const t of ts.concat([1])){if(t-t0<1e-9&&t<1)continue;const m=mix(a,b,(t0+t)/2),q=mix(a,b,t),on=!pip(m,P);if(on!==o){if(o&&run.length>1)nx.push(run);run=[mix(a,b,t0)];o=on}run.push(q);t0=t}}
+  less(pl,areas){let out=[pl];for(const P of areas){const nx=[],n=P.length;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of P){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}
+      const free=p=>p[0]<x0||p[0]>x1||p[1]<y0||p[1]>y1||!pip(p,P),e=1e-6;
+      for(const l of out){let run=[l[0]],o=free(l[0]);
+      for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],ts=[],ax=min(a[0],b[0])-e,bx=max(a[0],b[0])+e,ay=min(a[1],b[1])-e,by=max(a[1],b[1])+e,rx=b[0]-a[0],ry=b[1]-a[1];
+        // (a side of the area wholly to one side of this piece of the line is passed over: most are)
+        if(ax<=x1&&bx>=x0&&ay<=y1&&by>=y0)for(let k=0,c=P[n-1],g=P[0];k<n;k++){c=g;g=P[k+1<n?k+1:0];if(c[0]<ax&&g[0]<ax||c[0]>bx&&g[0]>bx||c[1]<ay&&g[1]<ay||c[1]>by&&g[1]>by)continue;
+          const sx=g[0]-c[0],sy=g[1]-c[1],D=rx*sy-ry*sx;if(abs(D)<1e-9)continue;const cx=c[0]-a[0],cy=c[1]-a[1],t=(cx*sy-cy*sx)/D,u=(cx*ry-cy*rx)/D;if(t>0&&t<1&&u>=0&&u<1)ts.push(t)}
+        ts.sort((x,y)=>x-y);ts.push(1);let t0=0;for(const t of ts){if(t-t0<1e-9&&t<1)continue;const on=free(mix(a,b,(t0+t)/2)),q=mix(a,b,t);if(on!==o){if(o&&run.length>1)nx.push(run);run=[mix(a,b,t0)];o=on}run.push(q);t0=t}}
       if(o&&run.length>1)nx.push(run)}out=nx}
     return out}
 };
@@ -7527,6 +7621,13 @@ const OBJSVG={
   shelter:o=>'<rect x="-1.78" y="-.52" width="3.8" height="1.4" rx=".14" fill="'+ART.shade+'" opacity=".18"/><rect x="-1.9" y="-.7" width="3.8" height="1.4" rx=".14" fill="'+ART.paint+'"/><rect x="-1.74" y="-.54" width="3.48" height="1.08" rx=".08" fill="'+ART.sky+'" opacity=".85"/><rect x="-1.74" y="-.06" width="3.48" height=".12" fill="'+ART.paint+'"/>',
   bin:o=>'<rect x="-.28" y="-.28" width=".56" height=".56" rx=".12" fill="'+ART.glass+'"/><circle r=".13" fill="'+ART.vent[1]+'"/>',
   dining:o=>'<circle cx=".08" cy=".12" r=".5" fill="'+ART.shade+'" opacity=".18"/><circle r=".5" fill="'+ART.paint+'"/><g fill="'+ART.timber+'"><rect x="-1.07" y="-.22" width=".44" height=".44" rx=".1"/><rect x=".63" y="-.22" width=".44" height=".44" rx=".1"/><rect x="-.22" y="-1.07" width=".44" height=".44" rx=".1"/><rect x="-.22" y=".63" width=".44" height=".44" rx=".1"/></g>',
+  // a sunken bed that takes the water off the road: a kerb with a gap at each end of the road side, stones where it runs in, rushes
+  raingarden:o=>{const P=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';let s='<rect x="-1.4" y="-.7" width="2.8" height="1.4" rx=".2" fill="'+ART.hedge[1]+'"/><path d="M-1.3 -.45H1.2" stroke="'+ART.shade+'" stroke-width=".22" opacity=".2" fill="none"/>';
+    for(const x of[-1.02,1.02])for(const[a,b,r]of[[-0.16,0.5,0.1],[0.06,0.53,0.12],[0.2,0.38,0.08],[-0.05,0.33,0.09],[-0.25,0.33,0.07]])s+=P(f2(x+a),b,r,ART.vent[2]);
+    for(let i=0;i<11;i++){const x=f2(-1.12+i*0.224),y=f2(-0.22+0.2*sin(i*2.4));s+=P(x,y,f2(0.2+0.05*sin(i*1.7)),i%3===1?ART.hedge[0]:i%3?'#6d9163':'#547f5f')+(i%4===2?P(x,y,0.06,ART.flower):'')}
+    const d='M-.72 .672H.72M1.1 .672H1.22A.15 .15 0 0 0 1.372 .52V-.52A.15 .15 0 0 0 1.22 -.672H-1.22A.15 .15 0 0 0 -1.372 -.52V.52A.15 .15 0 0 0 -1.22 .672H-1.1';
+    return s+'<path d="'+d+'" fill="none" stroke="'+KERB.ink+'" stroke-width=".25"/><path d="'+d+'" fill="none" stroke="'+ART.kerb+'" stroke-width=".19"/>'},
+  meter:o=>'<rect x="-.18" y="-.14" width=".52" height=".5" rx=".1" fill="'+ART.shade+'" opacity=".22"/><rect x="-.26" y="-.25" width=".52" height=".5" rx=".12" fill="'+ART.glass+'"/><rect x="-.17" y="-.17" width=".34" height=".17" rx=".04" fill="'+ART.sky+'"/><circle cy=".12" r=".06" fill="'+ART.beacon+'"/>',
   fountain:o=>'<circle r=".44" fill="'+ART.paint+'"/><circle r=".24" fill="'+ART.sky+'"/>',
   // enforcement devices, seen from above like the streetlight: a post at the kerb, an arm, the head over the lane it watches (+x)
   camera:o=>'<path d="M.1 .14H1.25" stroke="'+ART.shade+'" stroke-width=".16" opacity=".2"/><path d="M0 0H.95" stroke="'+ART.glass+'" stroke-width=".12"/><circle r=".19" fill="'+ART.glass+'"/><rect x=".72" y="-.26" width=".62" height=".52" rx=".1" fill="'+ART.paint+'"/><rect x=".72" y="-.26" width=".62" height=".16" rx=".08" fill="'+ART.glass+'" opacity=".35"/><circle cx="1.16" cy=".03" r=".13" fill="'+ART.glass+'"/><circle cx="1.16" cy=".03" r=".055" fill="'+ART.sky+'"/>',
@@ -7558,28 +7659,52 @@ function renderGround(){
 }
 // the scenery follows the roads: units the reserve has taken are hidden, fences are stopped at it
 function scnApply(G){
-  const b=G.base;if(!b||!b.units||!$('L-scn'))return;const sig=G.resSig+'|'+[...(G.hid||[])].join()+'|'+(G.D.clear||[]).join();if(A.scnSig===sig)return;A.scnSig=sig;
-  let st=$('scn-hide');if(!st){st=document.createElement('style');st.id='scn-hide';document.head.appendChild(st)}
-  st.textContent=G.hid&&G.hid.size?[...G.hid].map(i=>'#L-scn [data-u="'+i+'"],#L-ground [data-u="'+i+'"]').join(',')+'{display:none}':'';
-  {const mv=G.lot&&G.lot.mv;for(const i in mv||{})st.textContent+='#L-scn [data-u="'+i+'"],#L-ground [data-u="'+i+'"]{transform:translate('+f2(SIDE.sx()*mv[i][0])+'px,'+f2(mv[i][1])+'px)}'}
+  const b=G.base;if(!b||!b.units||!$('L-scn'))return;const sig=(G.lot?G.lot.key:'')+'|'+[...(G.hid||[])].join()+'|'+G.jl.some(JN=>JN.rb);if(A.scnSig===sig)return;A.scnSig=sig;
+  let st=$('scn-hide'),css=G.hid&&G.hid.size?[...G.hid].map(i=>'#L-scn [data-u="'+i+'"],#L-ground [data-u="'+i+'"]').join(',')+'{display:none}':'';if(!st){st=document.createElement('style');st.id='scn-hide';document.head.appendChild(st)}
+  {const mv=G.lot&&G.lot.mv;for(const i in mv||{})css+='#L-scn [data-u="'+i+'"],#L-ground [data-u="'+i+'"]{transform:translate('+f2(SIDE.sx()*mv[i][0])+'px,'+f2(mv[i][1])+'px)}'}
+  if(st.textContent!==css)st.textContent=css;      // (a new style sheet, even the same one again, has the whole page's styles worked out afresh)
   {const sh=(G.lot&&G.lot.sh)||{};b.units.forEach((u,i)=>{if(!u.draw||(u.s0||0)===(sh[i]||0))return;const e=$('L-ground').querySelector('[data-u="'+i+'"]');if(e){e.innerHTML=u.draw(sh[i]||0);u.s0=sh[i]||0}})}
-  const f=$('L-scn').querySelector('.scn-fence');if(f)f.innerHTML=!b.art&&G.resSig===b.resSig&&!(G.D.clear||[]).length?b.fence0:SIDE.art(LOT.fences(G));
+  const f=$('L-scn').querySelector('.scn-fence');if(f)svgSet(f,!b.art&&G.resSig===b.resSig&&!(G.D.clear||[]).length?b.fence0:SIDE.art(LOT.fences(G)));
   // Campaign artwork is one drawing: what a new road or car park takes is cut out of it (buildings, yards and trees end at the new
   // boundary) rather than removed building by building.
   {const sc=$('L-scn'),moved=G.resSig!==b.resSig||(G.D.parks||[]).length,cut=b.art&&(moved||G.jl.some(JN=>JN.rb));let m=$('scn-mask');
     if(cut){if(!m){m=document.createElementNS('http://www.w3.org/2000/svg','mask');m.id='scn-mask';m.setAttribute('maskUnits','userSpaceOnUse');$('world').appendChild(m)}
-      const bb=b.bounds;m.setAttribute('x',bb[0]-60);m.setAttribute('y',bb[1]-60);m.setAttribute('width',bb[2]-bb[0]+120);m.setAttribute('height',bb[3]-bb[1]+120);
-      m.innerHTML='<rect x="'+(bb[0]-60)+'" y="'+(bb[1]-60)+'" width="'+(bb[2]-bb[0]+120)+'" height="'+(bb[3]-bb[1]+120)+'" fill="#fff"/>'+(G.res||[]).map(q=>'<path d="'+pth(q.P,1)+'" fill="#000" stroke="#000" stroke-width=".3" stroke-linejoin="round"/>').join('');sc.setAttribute('mask','url(#scn-mask)')}
+      const bb=b.bounds;for(const[k,v]of[['x',bb[0]-60],['y',bb[1]-60],['width',bb[2]-bb[0]+120],['height',bb[3]-bb[1]+120]])if(m.getAttribute(k)!==String(v))m.setAttribute(k,v);      // (writing one again has all the scenery painted again)
+      svgSet(m,'<rect x="'+(bb[0]-60)+'" y="'+(bb[1]-60)+'" width="'+(bb[2]-bb[0]+120)+'" height="'+(bb[3]-bb[1]+120)+'" fill="#fff"/>'+(G.res||[]).map(q=>'<path d="'+pth(q.P,1)+'" fill="#000" stroke="#000" stroke-width=".3" stroke-linejoin="round"/>').join(''));if(!sc.hasAttribute('mask'))sc.setAttribute('mask','url(#scn-mask)')}
     else sc.removeAttribute('mask')}
   // a place name is not left standing on ground that has become a road or a car park
   const cps=(G.D.parks||[]).map(cp=>cp.site);for(const t of document.querySelectorAll('#world text.blabel')){const p=[SIDE.vx(+t.getAttribute('x')),+t.getAttribute('y')-1];t.style.display=cps.some(P=>inPoly(p,P))||(G.resSig!==b.resSig&&scnIn(p,G.res||[]))?'none':''}
 }
 
 /* ---------- roads, paint, raised regions ---------- */
-// Each layer of the street is written only when what it shows has changed: an edit that leaves the paint, the furniture or the
-// signals as they were does not make the browser read and lay them out again.
-const LAYER={};
-function setLayer(id,h){if(LAYER[id]===h)return false;LAYER[id]=h;$(id).innerHTML=h;return true}
+// Each layer of the map is given as markup, and only what differs from the markup it holds is written: an edit makes the browser read,
+// lay out and paint the elements it changed, and nothing else. The markup itself is what is compared, so nothing can be missed.
+// parts: the elements that stand side by side in a piece of markup (null where there is anything else among them)
+function svgParts(h){const o=[];let i=0,d=0,a=0;while((i=h.indexOf('<',i))>=0){const e=h.indexOf('>',i);if(e<0||(!d&&i!==a))return null;if(h[i+1]==='/')d--;else if(h[e-1]!=='/')d++;i=e+1;if(!d){o.push(h.slice(a,i));a=i}}return d||a<h.length?null:o}
+// turns the elements N of par, written as the parts O, into the parts P. False when that is not possible: par is then written whole
+function svgPatch(par,O,N,P){
+  let a=0,zo=O.length,zp=P.length;while(a<zo&&a<zp&&O[a]===P[a])a++;while(zo>a&&zp>a&&O[zo-1]===P[zp-1]){zo--;zp--}
+  // between the common start and end: the elements found again in the same order stay, one written where another stood takes its place
+  const at=new Map();for(let i=zo-1;i>=a;i--){const q=at.get(O[i]);if(q)q.push(i);else at.set(O[i],[i])}
+  const M=[],add=[];let from=a;for(let j=a;j<zp;j++){const q=at.get(P[j]);while(q&&q.length&&q[q.length-1]<from)q.pop();const i=q&&q.length?q[q.length-1]:-1;if(i>=0)from=i+1;M.push(i)}
+  const out=N.slice(0,a);from=a;
+  for(let j=a;j<=zp;){let e=j;while(e<zp&&M[e-a]<0)e++;const to=e<zp?M[e-a]:zo;      // P[j..e) is new and stands where O[from..to) stood
+    for(;j<e&&from<to&&svgInto(N[from],O[from],P[j]);j++,from++)out.push(N[from]);
+    for(;from<to;from++)N[from].remove();for(;j<e;j++){add.push(j);out.push(null)}
+    if(e<zp){out.push(N[to]);from=to+1}j=e+1}
+  for(let i=zo;i<N.length;i++)out.push(N[i]);
+  if(add.length){const t=document.createElementNS('http://www.w3.org/2000/svg','g');t.innerHTML=add.map(j=>P[j]).join('');const K=[...t.childNodes];if(K.length!==add.length)return null;
+    let nx=null;for(let q=add.length-1,j=out.length-1;j>=0;j--){if(out[j]===null){par.insertBefore(K[q],nx);out[j]=K[q--]}nx=out[j]}}
+  return out}
+// one element rewritten as another: a path that only runs differently gets its new line (the browser then paints no more than the old and
+// the new ground of it), one that opens with the same tag has what is inside it changed
+function svgInto(n,o,p){if(o.startsWith('<path d="')&&p.startsWith('<path d="')){const a=o.indexOf('"',9),b=p.indexOf('"',9);if(o.slice(a)!==p.slice(b))return false;n.setAttribute('d',p.slice(9,b));return true}
+  const e=o.indexOf('>')+1;if(o[e-2]==='/'||p.slice(0,e)!==o.slice(0,e))return false;const c=s=>s.slice(e,s.lastIndexOf('</')),O=svgParts(c(o)),P=O&&svgParts(c(p));if(!P)return false;const N=[...n.childNodes];return N.length===O.length&&!!svgPatch(n,O,N,P)}
+function svgSet(el,h){const m=el.__m,r=SIDE.right;if(m&&m.h===h&&m.r===r)return false;const P=svgParts(h),N=P&&m&&m.N&&m.r===r?svgPatch(el,m.P,m.N,P):null;      // (driving on the other side turns the lettering round in the page: everything is written afresh)
+  if(!N)el.innerHTML=h;const K=N||[...el.childNodes];el.__m={h,r,P,N:P&&K.length===P.length?K:null};return true}
+const setLayer=(id,h)=>svgSet($(id),h);
+// a length of the kerb beside the carriageway, as it runs, bent or straight (for the pieces that are dropped)
+const kbRun=(R,sd,a,b)=>{const k=kerbs(R,(a+b)/2),e=R.m.edges[sd<0?k.a:k.b],n=max(2,ceil((b-a)/0.4)),l=[];for(let i=0;i<=n;i++){const s=a+(b-a)*i/n;l.push(ptAt(R,s,edgeD(e,s)+sd*KERB.w/2))}return simp(l)};
 function renderStatic(){
   const G=A.G,D=A.D;let rd='',cs='',pt='',rs='',top='',pk='',ks='',jd='',xo='',xd='',mk='';const sf={},surf=(cls,poly)=>{if(poly.length>2)sf[cls]=(sf[cls]||'')+pth(polyArea(poly)<0?poly.slice().reverse():poly,1)};
   const path=(d,cls,x)=>'<path d="'+d+'" class="'+cls+'"'+(x||'')+'/>';
@@ -7635,7 +7760,8 @@ function renderStatic(){
       if(Cn.kline)KB.push(Cn.kline);
       else{const mid=kp[kp.length>>1],q=offsetLine(kp,0.3),inw=dist(q[q.length>>1],JN.p)<dist(mid,JN.p)?1:-1;KB.push(offsetLine(kp,-inw*KERB.w/2))}
     }
-    if(JN.m.kc&&!JN.rb){const c=JN.p,inner=JN.poly.map(p=>[c[0]+(p[0]-c[0])*0.82,c[1]+(p[1]-c[1])*0.82]);pt+=path(pth(inner,1),'f-kc',' stroke="'+C.yellow+'" stroke-width=".17"')}
+    if(JN.m.kc&&!JN.rb){const c=JN.p,inner=JN.arms.filter(q=>q.thr>0).reduce((P,q)=>{const t=q.trim-q.thr-0.7,d=p=>dot(sub(p,c),q.u)-t,o=[];P.forEach((a,i)=>{const b=P[(i+1)%P.length],x=d(a),y=d(b);if(x<=0)o.push(a);if(x*y<0)o.push(mix(a,b,x/(x-y)))});return o},      // (it ends where the side street waits: a hold line is never painted over it)
+        JN.poly.map(p=>[c[0]+(p[0]-c[0])*0.82,c[1]+(p[1]-c[1])*0.82]));pt+=path(pth(inner,1),'f-kc',' stroke="'+C.yellow+'" stroke-width=".17"')}
     if(JN.rb){
       const c=pth(circlePts(JN.p,JN.ri,40),1),ap=min(1.4,JN.ri*0.35);
       // mountable apron ring (drawn only), raised island, splitter islands on each approach
@@ -7721,7 +7847,7 @@ function renderStatic(){
       // on open ground a driveway the player placed brings its own standing: a paved pad behind the boundary, long enough for one car
       if(p.id){const dz=p.side<0?R.D[0][j]:R.D[r.strips.length][j],o=dz+p.side*(ACC.dim(p).len||8.8),q=[ptAt(R,p.s-hw,dz),ptAt(R,p.s+hw,dz),ptAt(R,p.s+hw,o),ptAt(R,p.s-hw,o)];xo+=path(pth(q,1),'f-drive');KB.push([q[0],q[3],q[2],q[1]])}
       for(const c of ksideCut(R,p.side,p.s-hw,p.s+hw,sp)){xo+=path(pth(c.poly,1),'f-drive');off.push(c.poly);if(sp&&c.kerb)xd+=path(c.wing.map(([a,b],i)=>pth([a,add(b,mul(unit(sub(c.wing[1-i][1],b)),sp*0.88))])).join(''),'l-joint')}
-      DR.push([ptAt(R,p.s-hw-sp,dk+p.side*KERB.w/2),ptAt(R,p.s+hw+sp,dk+p.side*KERB.w/2)]);
+      DR.push(kbRun(R,p.side,p.s-hw-sp,p.s+hw+sp));
     }
     // per-strip furniture: rails, parking bays, lane symbols
     r.strips.forEach((st,k)=>{
@@ -7801,6 +7927,9 @@ function renderStatic(){
     for(let k=kb.a;k<kb.b;k++){const w=wAt(R,k,j);if(x.part||w<0.35||!R.blk[k][j]||x.stages.some(q=>q.a<R.D[k][j]+0.1&&q.b>R.D[k+1][j]-0.1))continue;const a=R.D[k][j],b=R.D[k+1][j],s0=x.s0-0.05,s1=x.s1+0.05,tw=min(0.6,w*0.28);
       cutS+=quad(s0,s1,a-0.02,b+0.02,'class="f-concrete"')+[0.46,0.52].map((f,i)=>KERB.bands([[s0,-1],[s1,1]].map(([s,o])=>{const h=KERB.w/2,e=(q,i,g)=>Q(q,edgeD(r.edges[k+i],q)+g);return pth([e(s+o*f,0,h),e(s+o*h,0,h),e(s+o*h,1,-h),e(s+o*f,1,-h)])}).join(''),{cut:1})[i]).join('');if(w>=1.6)cutS+=quad(s0+0.35,s1-0.35,a+0.12,a+0.12+tw,'fill="'+ART.tact+'"')+quad(s0+0.35,s1-0.35,b-0.12-tw,b-0.12,'fill="'+ART.tact+'"')}
     for(const st of x.stages)if(st.type==='zebra'&&st.lanes.every(l=>l.seg.lane.use==='bike'))for(const l of st.lanes){const dir=l.seg.lane.dir,k=l.seg.lane.k,a=R.D[k][j]+0.15,w=wAt(R,k,j)-0.3,s=dir>0?x.s0-0.75:x.s1+0.75;for(let q=0;q<3;q++)pt+='<path d="'+pth([Q(s+dir*0.5,a+w*(q+0.1)/3),Q(s+dir*0.5,a+w*(q+0.9)/3),Q(s,a+w*(q+0.5)/3)],1)+'" class="m-zebra"/>'}}
+  // where a railway crosses, the strips beside the carriageway are paved for its width: no lawn, bed or upright kerb lies under a train
+  for(const rl of A.base.rail)for(const R of G.rl)for(let i=1;i<rl.pts.length;i++)for(let k=0;k<R.al.length-1;k++){const p=rl.pts[i-1],u=sub(rl.pts[i],p),t=lineX(p,u,R.al[k],sub(R.al[k+1],R.al[k]));if(!t||t[0]<0||t[0]>1||t[1]<0||t[1]>=1)continue;
+    const s=R.cum[k]+t[1]*(R.cum[k+1]-R.cum[k]);if(s<R.sA||s>R.sB)continue;const kb=kerbs(R,s);for(const sd of[-1,1]){for(const c of ksideCut(R,sd,s-3.5,s+3.5,0)){xo+=path(pth(c.poly,1),'f-drive');off.push(c.poly)}if(kb)DR.push(kbRun(R,sd,s-3.5,s+3.5))}}
   // rails cross the road surface; signal lamps and crossing beacons sit on top
   for(const rl of A.base.rail){for(const o of[-0.72,0.72])pt+=path(pth(offsetLine(rl.pts,o)),'m-rail')}
   A.lamps=[];
@@ -7860,8 +7989,8 @@ function renderStatic(){
   const RB=G.rl.map(R=>[R,R.P[0].concat(R.P[R.D.length-1].slice().reverse())]);for(const[R]of RB)for(const e of[0,R.m.strips.length])for(const q of BP.filter(l=>l.R===R&&l.e===e)){const cut=RB.filter(z=>z[0]!==R).map(z=>z[1]);q.out=KERB.less(q,cut)}
   // the kerbs of the place itself (round lawns, along drives and paths) are drawn with the street's, so that they meet without a seam:
   // all that lies outside the street as it now stands and the car parks on it
-  if(G.base&&G.base.kerb&&G.base.kerb.length){const b=G.base,sig=G.resSig+'|'+SIDE.vx(1)+'|'+JSON.stringify((G.D.parks||[]).map(q=>q.site));
-    if(b.kerbSig!==sig){b.kerbSig=sig;const bb=P=>P.reduce((o,p)=>[min(o[0],p[0]),min(o[1],p[1]),max(o[2],p[0]),max(o[3],p[1])],[1e9,1e9,-1e9,-1e9]),A2=(G.res||[]).map(q=>[q.P.map(p=>[SIDE.vx(p[0]),p[1]]),0]).concat((G.D.parks||[]).map(q=>[q.site,0]));
+  if(G.base&&G.base.kerb&&G.base.kerb.length){const b=G.base,sig=G.resV+'|'+SIDE.vx(1),bp=numsOf(BP);
+    if(b.kerbSig!==sig||!sameNums(b.kerbBP,bp)){b.kerbSig=sig;b.kerbBP=bp;const bb=P=>P.reduce((o,p)=>[min(o[0],p[0]),min(o[1],p[1]),max(o[2],p[0]),max(o[3],p[1])],[1e9,1e9,-1e9,-1e9]),A2=(G.res||[]).map(q=>[q.P.map(p=>[SIDE.vx(p[0]),p[1]]),0]).concat((G.D.parks||[]).map(q=>[q.site,0]));
       for(const l of BP)A2.push([offsetLine(l,0.15).concat(offsetLine(l,-0.15).reverse()),0]);for(const q of A2)q[1]=bb(q[0]);      // (nor what runs along the back of a footpath: that kerb is the street's)
       b.kerbNow=b.kerb.flatMap(l=>{const L=l.map(p=>[SIDE.vx(p[0]),p[1]]),z=bb(L);return KERB.less(L,A2.filter(q=>q[1][0]<z[2]&&q[1][2]>z[0]&&q[1][1]<z[3]&&q[1][3]>z[1]).map(q=>q[0]))}).filter(l=>{const L=cumLen(l)[l.length-1],on=p=>BP.some(q=>polyDist(p,q)<0.4);return L>0.4&&!(L<9&&on(l[0])&&on(l[l.length-1]))})}      // (a short piece left with both ends on the footpath's own kerb is the old corner of the block: the new one stands outside it)
       // (an end that fell short of the footpath's kerb, at a corner that has since moved, runs on straight to meet it)
@@ -7891,19 +8020,20 @@ function renderDyn(al){
   for(const v of sim.veh){
     let el=pool.veh.get(v.id);
     let sh=pool.vsh.get(v.id);
-    if(!el){const NS='http://www.w3.org/2000/svg';el=document.createElementNS(NS,'g');sh=document.createElementNS(NS,'g');const L=v.len,W=v.w,h=W/2,dot=(x,y,c)=>'<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r=".19" class="'+c+'" style="display:none"/>',bk=y=>rc(-L,y,0.2,W*0.222,null,0.06,' class="bk" style="display:none"');
+    if(!el){const NS='http://www.w3.org/2000/svg';el=document.createElementNS(NS,'g');sh=document.createElementNS(NS,'g');const L=v.len,W=v.w,h=W/2,dot=(x,y,c)=>'<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r=".19" class="'+c+'" style="display:none"/>',T=v.cls==='tram',l=T?L/3:L,bk=y=>rc(-l,y,0.2,W*0.222,null,0.06,' class="bk" style="display:none"');
       // body from the shared artwork; then the four indicator lamps and two brake lamps the frame loop switches on and off
-      el.innerHTML=vehBody(v.type,v.col)+(v.cls==='bike'?'':dot(-0.28,-h+0.16,'il')+dot(-L+0.28,-h+0.16,'il')+dot(-0.28,h-0.16,'ir')+dot(-L+0.28,h-0.16,'ir')+bk(-h+W*0.087)+bk(h-W*0.309));
-      sh.innerHTML=vehShade(v.type);pool.gsh.appendChild(sh);pool.vsh.set(v.id,sh);gv.appendChild(el);pool.veh.set(v.id,el)}
+      const rear=v.cls==='bike'?'':dot(-l+0.28,-h+0.16,'il')+dot(-l+0.28,h-0.16,'ir')+bk(-h+W*0.087)+bk(h-W*0.309);el.innerHTML=vehBody(v.type,v.col,rear)+(rear&&dot(-0.28,-h+0.16,'il')+dot(-0.28,h-0.16,'ir'))+(T?'':rear);el._l=el.querySelectorAll('.il,.ir,.bk');
+      sh.innerHTML=vehShade(v.type);if(T)el._b=[el.querySelectorAll('.sec'),sh.querySelectorAll('.sec')];pool.gsh.appendChild(sh);pool.vsh.set(v.id,sh);gv.appendChild(el);pool.veh.set(v.id,el)}
     if(v.cls!=='bike'){                                      // indicators for turns, lane changes and driveways; brake lights when slowing or stopped
       const nx=v.next,rem=v.seg.len-v.pos;let ind=sim.t<(v.lcu||0)?v.lci:v.prop?(v.prop.at&&v.prop.at.opp?1:-1):v.d.pp&&sim.t-v.ts<4?1:nx&&nx.kind==='conn'&&rem<34?(nx.turn==='L'||nx.turn==='X'?-1:nx.turn==='R'?1:0):v.seg.kind==='conn'?(v.seg.turn==='L'||v.seg.turn==='X'?-1:v.seg.turn==='R'?1:0):0;
       const st=(ind&&floor(sim.t*2.6)%2?ind:0)+(v.brk?10:0);
-      if(el._s!==st){el._s=st;const c=el.children,n=c.length;for(let q=n-6;q<n;q++){const cl=c[q].getAttribute('class');c[q].style.display=(cl==='bk'?v.brk:cl==='il'?st%10===-1||st===9:st%10===1)?'':'none'}}
+      if(el._s!==st){el._s=st;for(const c of el._l){const cl=c.getAttribute('class');c.style.display=(cl==='bk'?v.brk:cl==='il'?st%10===-1||st===9:st%10===1)?'':'none'}}
     }
     const b=v.q1||(v.q1=vehPose(v)),a=v.q0||b,t=al==null?1:al;let da=b[2]-a[2];if(da>PI)da-=2*PI;else if(da<-PI)da+=2*PI;
     {const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,r=(a[2]+da*t)*180/PI;
       if(el._x!==x||el._y!==y||el._r!==r){el._x=x;el._y=y;el._r=r;const rot=') rotate('+f2(r)+')';el.setAttribute('transform','translate('+f2(x)+' '+f2(y)+rot);      // a standing vehicle is left as it is
-        sh.setAttribute('transform','translate('+f2(x+SIDE.sx()*SH_CAR[0])+' '+f2(y+SH_CAR[1])+rot)}}                // the footprint turns with the car, the light does not
+        sh.setAttribute('transform','translate('+f2(x+SIDE.sx()*SH_CAR[0])+' '+f2(y+SH_CAR[1])+rot);
+        if(b.b)for(let i=1;i<3;i++){const p=b.b[i],q=(a.b||b.b)[i],X=q[0]+(p[0]-q[0])*t-x,Y=q[1]+(p[1]-q[1])*t-y,h=r*PI/180,c=cos(h),s=sin(h),w=q[2]+atan2(sin(p[2]-q[2]),cos(p[2]-q[2]))*t,tf='translate('+f2(X*c+Y*s)+' '+f2(Y*c-X*s)+') rotate('+f2(w*180/PI-r)+')';for(const L of el._b)L[i].setAttribute('transform',tf)}}}                // the footprint turns with the car, the light does not
     el._f=fr;
   }
   if(pool.veh.size!==sim.veh.length)for(const[id,el]of pool.veh)if(el._f!==fr){el.remove();pool.veh.delete(id);const s2=pool.vsh.get(id);if(s2){s2.remove();pool.vsh.delete(id)}}
@@ -7924,8 +8054,10 @@ function renderDyn(al){
   for(const q of sim.rails){
     const rl=q.rl,tr=q.tr;
     if(tr){const len=rl.tlen||70,n=3,cl=len/n;for(let i=0;i<n;i++){const pos=tr.h-tr.dir*(cl*(i+0.5)),c=polyAt(rl.pts,rl.cum,pos);const an=atan2(c[3],c[2]);ts+=at([c[0]+SIDE.sx()*0.3,c[1]+0.5],an,rc(-cl/2+0.4,-1.5,cl-0.8,3,ART.shade,0.9,' opacity=".22"'))+at(c,an,rc(-cl/2+0.4,-1.45,cl-0.8,2.9,ART.glass,0.9)+rc(-cl/2+1.5,-1.3,cl-3,2.6,'#F8F3E4',0.4)+rc(-cl/2+1.5,-0.2,cl-3,0.4,'#789AB0')+'<g class="d1">'+rc(-cl/4-1,-0.7,2,1.4,'#C8D2CE',0.15)+rc(cl/4-1,-0.7,2,1.4,'#C8D2CE',0.15)+'</g>')}}
-    for(const x of rl.xs||[]){const on=sim.railActive({rl,rp:x.rp}),s=x.seg,c=polyAt(s.pts,s.cum,max(0.3,x.sp-4.6)),nn=[-c[3],c[2]],hw=s.w/2;
-      const a=add(c,mul(nn,hw+0.3)),b=on?sub(c,mul(nn,hw-0.2)):add(a,mul([c[2],c[3]],-s.w+0.4));
+    // one boom for each way across: its post behind the driver's own kerb, the boom over every lane that way when it is down
+    if(!rl.booms){const B={};for(const x of rl.xs||[]){const s=x.seg,R=s.R;if(!R||!s.lane)continue;const k=R.id+s.lane.dir+':'+round(x.rp),c=polyAt(s.pts,s.cum,max(0.3,x.sp-4.6)),z=polyProj(R.al,R.cum,c),kb=kerbs(R,z.s),L=-s.lane.dir;if(!kb)continue;
+        const o=B[k]=B[k]||{rp:x.rp,c:[c[2],c[3]],a:ptAt(R,z.s,(L<0?kb.dl:kb.dr)+L*0.7),w:0,n:null};o.n=mul(unit(sub(ptAt(R,z.s,0),ptAt(R,z.s,L))),1);o.w=max(o.w,dot(sub(c,o.a),o.n)+s.w/2-0.15)}rl.booms=Object.values(B)}
+    for(const x of rl.booms){const on=sim.railActive({rl,rp:x.rp}),a=x.a,b=on?add(a,mul(x.n,x.w)):add(a,mul(x.c,-min(x.w,3.4)));
       gs+='<path d="'+pth([a,b])+'" class="gate"/><circle cx="'+f2(a[0])+'" cy="'+f2(a[1])+'" r=".45" fill="'+(on&&floor(sim.t*2)%2?'#d9534a':'#5a3f3c')+'"/>'}
   }
   {let key='';for(const id in (sim.cpo||{})){const g=A.G.parks&&A.G.parks[id],o=sim.cpo[id];key+=id+':';if(g)for(const b of g.bays)key+=(o[b.id]|0)+','}key+='|'+gs;
@@ -7967,8 +8099,8 @@ function renderOverlay(){
     s+='<path d="'+lk+'" class="o-lock"/><path d="'+env+'" class="o-env"/>';
   }
   if(A.mode==='build'||A.mode==='node'||(A.mode==='traffic'&&KT.tool==='connector')){
-    let ed='';for(const R of G.rl)for(let i=0;i<R.P.length;i++)ed+=pth(simp(R.P[i]));
-    s+='<path d="'+ed+'" class="o-edge"/>';
+    if(!G.edgeS)G.edgeS=G.rl.map(R=>R.P.map(l=>pth(simp(l))).join('')).join('');      // (once for each state of the street: this is drawn at every step of a zoom)
+    s+='<path d="'+G.edgeS+'" class="o-edge"/>';
     for(const R of G.rl)for(const L of R.lanes)for(const q of L.runs)for(const seg of q.parts){if(seg.len<14)continue;const c=polyAt(seg.pts,seg.cum,seg.len/2);s+=at(c,atan2(c[3],c[2]),'<path d="M-1.1 -.5L0 0L-1.1 .5" class="o-dir"/>')}
     if(sel&&sel.t==='strip'){
       const R=G.roads[sel.road],kk=R?stripIx(R.m,sel.strip):-1;
@@ -8000,8 +8132,8 @@ function renderOverlay(){
       const JN=G.juncs[sel.j];
       if(JN){
         const lc={};{let li=0;for(const Ar of JN.arms)for(const f of Ar.in)lc[f.id]=KT.COLS[li++%KT.COLS.length]}
-        if(A.mode==='node'){
-        s+=dot(JN.p,9,'o-jc');H({t:'jmove',p:JN.p,r:22,j:JN.id});
+        if(A.mode==='node'||A.mode==='build'){      // the same handles in Road customisation: a junction is moved, and a roundabout sized, by pulling it
+        s+=dot(JN.p,9,'o-jc');H({kt:1,t:'jmove',p:JN.p,r:22,j:JN.id});
         if(JN.rb){const p=add(JN.p,[JN.ri,0]),p2=add(JN.p,[JN.ro,0]);s+=dot(p,8,'o-node')+dot(p2,8,'o-node');H({t:'rbi',p,r:20,j:JN.id});H({t:'rbo',p:p2,r:20,j:JN.id})}
         else for(const Cn of JN.corners)if(Cn.type==='f'){s+='<path d="'+pth(Cn.pts)+'" class="o-edge sel"/>'+dot(Cn.M,8,'o-node');H({t:'corner',p:Cn.M,r:22,j:JN.id,key:Cn.key})}
         }
@@ -8051,9 +8183,9 @@ function renderOverlay(){
         s+='<g transform="translate('+f2(JN.p[0])+' '+f2(JN.p[1])+') scale('+f2(px(1))+')"><rect x="-22" y="-12" width="44" height="24" rx="12" class="o-jtag'+(on?' on':'')+'"/><text class="o-signt" y="4.5">'+lab+'</text></g>';H({t:'jtag',p:JN.p,r:24,j:JN.id})}
       if(sel&&sel.t==='junc'){const JN=G.juncs[sel.j];if(JN&&!JN.rb&&JN.m.ctrl!=='none')for(const Ar of JN.arms){if(!Ar.in.length)continue;const p=add(Ar.o,mul(Ar.u,7)),j=JN.m;let lab,cls='';
           if(j.ctrl==='signals'){                                // one tag for every movement of the approach
-            const ph=JN.phases[min(sel.ph||0,JN.phases.length-1)],mv=['L','S','R'].filter(t=>(JN.moves[Ar.R.id]||[]).indexOf(t)>=0),sp=27*px(1);
+            const ph=JN.phases[min(sel.ph||0,JN.phases.length-1)],mv=['L','S','T','R'].filter(t=>(JN.moves[Ar.R.id]||[]).indexOf(t)>=0),sp=27*px(1);
             mv.forEach((t,i)=>{const hd=[-Ar.u[0],-Ar.u[1]],q=add(p,mul([-hd[1],hd[0]],(i-(mv.length-1)/2)*sp)),rot=f2(atan2(hd[1],hd[0])*180/PI+90),on=ph&&ph.m.indexOf(Ar.R.id+':'+t)>=0;
-              s+='<g transform="translate('+f2(q[0])+' '+f2(q[1])+') scale('+f2(px(1))+')"><rect x="-13" y="-13" width="26" height="26" rx="7" class="o-mv"/><circle r="9.500" class="o-mvl'+(on?' go':'')+'"/><text class="o-mvt" y="4.5" transform="rotate('+rot+')">'+({L:'←',S:'↑',R:'→'})[t]+'</text></g>';H({t:'mv',p:q,r:16,j:JN.id,road:Ar.R.id,turn:t})});
+              s+='<g transform="translate('+f2(q[0])+' '+f2(q[1])+') scale('+f2(px(1))+')"><rect x="-13" y="-13" width="26" height="26" rx="7" class="o-mv"/><circle r="9.500" class="o-mvl'+(on?' go':'')+'"/><text class="o-mvt" y="4.5" transform="rotate('+rot+')">'+({L:'←',S:'↑',R:'→',T:'T'})[t]+'</text></g>';H({t:'mv',p:q,r:16,j:JN.id,road:Ar.R.id,turn:t})});
             continue}else{lab=j.prio[Ar.R.id]==='stop'?'STOP':j.prio[Ar.R.id]?'GIVE':'PRIO';cls=j.prio[Ar.R.id]?'':' go'}
           s+='<g transform="translate('+f2(p[0])+' '+f2(p[1])+') scale('+f2(px(1))+')"><rect x="-21" y="-11" width="42" height="22" rx="6" class="o-arm'+cls+'"/><text class="o-signt" y="4">'+lab+'</text></g>';H({t:'arm',p,r:22,j:JN.id,road:Ar.R.id})}}
     }
@@ -8081,7 +8213,7 @@ function renderOverlay(){
     for(const R of G.rl)for(const L of R.lanes||[])if(!L.runs.length&&L.pts.length){const p=L.pts[L.pts.length>>1];s+='<g transform="translate('+f2(p[0])+' '+f2(p[1])+') scale('+f2(px(1))+')"><circle r="9" class="o-warn"/><path d="M0 -4V1M0 3.6V4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>'}
   }
   if(KT.is(A.mode)||A.mode==='build'||(sel&&sel.t==='kstrip'))s+=KT.overlay(H,dot,px);
-  $('L-ov').innerHTML=s;PLANT.focus();
+  setLayer('L-ov',s);PLANT.focus();
 }
 function renderAll(){renderStatic();renderOverlay()}
 function applyView(){
@@ -8137,11 +8269,20 @@ KD.ground=(R,part,f)=>{
   const gd='<path d="'+pth(poly,1)+'" class="f-'+f.mat+'"/>',off=hard?[poly]:[];
   if(f.xl)for(const[k,e,sd]of[[k0-1,k0,KERB.w/2],[k1+1,k1+1,-KERB.w/2]])if(k>=0&&k<r.strips.length&&!lvl(k))kb.push(SS.map(q=>ptAt(R,q,edgeD(r.edges[e],q)+sd)));
   return{gd,kb,off}};
+// Where riders cross the streets of a junction, their cycleways carry on along the kerb of every corner between two of them.
+KD.bikeCorner=(G,JN,C)=>{
+  const{A,B}=C;if(!C.kerb||C.kerb.length<2||A===B)return'';const a=cycSide(A,true),b=cycSide(B,false);if(!a||!b)return'';
+  const wa=abs(a.b0-a.b1),wb=abs(b.b0-b.b1),K=[C.kerb[0]];for(let i=1;i<C.kerb.length;i++){const p=C.kerb[i-1],q=C.kerb[i],m=max(1,ceil(dist(p,q)/0.5));for(let k=1;k<=m;k++)K.push(mix(p,q,k/m))}
+  const n=K.length,cl=cumLen(K),L=cl[n-1]||1,dir=i=>unit(sub(K[min(n-1,i+1)],K[max(0,i-1)])),sg=dot(rgt(dir(0)),A.nR)>0?-1:1,nn=i=>i===0?mul(A.nR,-1):i===n-1?B.nR:mul(rgt(dir(i)),sg),inn=K.map((p,i)=>add(p,mul(nn(i),wa+(wb-wa)*q5(cl[i]/L))));
+  // back along each street to the crossing its own surface ends at
+  const reach=Q=>{let e=1.2;for(const x of G.net.xings)if(x.R===Q.R&&x.arm===Q&&(x.type!=='un'||x.bk)){const d=Q.end==='a'?x.s0-Q.R.sA:Q.R.sB-x.s1;e=max(e,min(6,d+0.1))}return e},ra=mul(A.u,reach(A)),rb=mul(B.u,reach(B));
+  const P=unloop(inn,K);return'<path d="'+pth([add(K[0],ra)].concat(K,[add(K[n-1],rb),add(P[P.length-1],rb)],P.slice().reverse(),[add(P[0],ra)]),1)+'" class="f-'+(a.fin||b.fin||'greenasph')+'"/>'};
 // Every surface, drawn from its parts. Returns the ground (paving of raised strips) and its dropped kerbs, the paint layer (flat
 // things) and the raised layer (anything with a kerb, and objects).
 KD.fills=G=>{
   let pt='',rs='',pf='',gd='';const kb=[],off=[],mk=G.mk,col=c=>MCOL[c]||c||MCOL.white,list=mk?mk.fills.slice():[],path=(d,cls,x)=>'<path d="'+d+'" class="'+cls+'"'+(x||'')+'/>';
   for(const JN of G.jl)for(const fc of JN.faces||[])if(fc.t&&fc.t.auto)list.push({m:fc.t,link:!!fc.link,polys:[fc.poly],inset:fc.inset,bed:fc.inset&&fc.link&&fc.link.a.o.inset&&fc.link.a.o.inset.m<0.46?fc.inset.mat:null});
+  for(const JN of G.jl)if(JN.bx&&!JN.prot)for(const C of JN.corners)pt+=KD.bikeCorner(G,JN,C);
   for(const o of list){const f=o.m,up=fUp(f),blk=f.trav==='block',cw=col(f.col),raised=up&&(blk||!!f.mat);let s='',top='';
     // the ground a raised surface stands back from is painted, so its edge leads traffic past the kerb
     if(f.rim)for(const q of o.full||[])pt+=path(pth(simp(q,0.02),1),'f-hatch',' stroke="'+cw+'" stroke-width=".16"');
@@ -8166,6 +8307,9 @@ KD.fills=G=>{
         for(const[z0,z1]of sp)for(let q=0,w=z1-z0,n=max(1,floor((w-0.6+0.37)/0.86)),x0=z0+(w-(n*0.49+(n-1)*0.37))/2;q<n&&w>0.7;q++){const a=x0+q*0.86,fa=a/W,fb=(a+0.49)/W,at2=(st,fr)=>P(st,dL(st)+(dR(st)-dL(st))*fr);s+='<path d="'+pth([at2(z0s,fa),at2(z0s,fb),at2(z1s,fb),at2(z1s,fa)],1)+'" class="m-zebra"'+(f.col?' style="fill:'+cw+'"':'')+'/>'}}
       else if(f.mark==='bars'){const n=max(1,round((s1-s0)/1.2));for(let q=0;q<n;q++){const st=s0+(q+0.5)*(s1-s0)/n;s+='<path d="'+pth([P(st,dL(st)+0.1),P(st,dR(st)-0.1)])+'" fill="none" stroke="'+cw+'" stroke-width=".3"/>'}}
       else if(f.mark==='ramp')s+=ends('m-ramp');else if(f.mark==='xdash')s+=ends('m-xdash');else if(f.mark==='eleph')s+=ends('m-eleph');
+      if(f.x==='bike'&&pi===0){const R=o.R,r=R.m,jz=jNear(R,(o.s0+o.s1)/2),bk=r.strips.map((q,k)=>q.use==='bike'?k:-1).filter(k=>k>=0),a=o.s0-0.05,b=o.s1+0.05,h=KERB.w/2;
+        for(let k=bk[0]+1;k<bk[bk.length-1];k++){if(!USE[r.strips[k].use].lvl&&!R.blk[k][jz]||wAt(R,k,jz)<0.06)continue;const Q=(q,i,g)=>ptAt(R,q,edgeD(r.edges[k+i],q)+g);
+          pf+=path(pth([Q(a,0,-0.02),Q(b,0,-0.02),Q(b,1,0.02),Q(a,1,0.02)],1),'f-'+f.mat)+[0.46,0.52].map((w,i)=>KERB.bands([[a,-1],[b,1]].map(([q,e])=>pth([Q(q+e*w,0,h),Q(q+e*h,0,h),Q(q+e*h,1,-h),Q(q+e*w,1,-h)])).join(''),{cut:1})[i]).join('')+path([a+0.05,b-0.05].map(q=>pth([Q(q,0,0),Q(q,1,0)])).join(''),'m-eleph')}}
       else if(f.mark==='stop'||f.mark==='load'){const st=r.strips[part.k0],c=P(sm,(dL(sm)+dR(sm))/2),dir=st.dir||((dL(sm)+dR(sm))/2<0?1:-1);s+=at(c,ang+(f.mark==='stop'&&dir<0?PI:0),f.mark==='stop'?'<text class="m-txt y" y=".4">STOP</text>':'<text class="m-txt" y=".4">LOAD</text>')}
       // an accessible bay: outlined, the blue panel in the bay, and the last 2.4 m kept clear and hatched for getting in and out
       else if(f.mark==='acc'){const dir=r.strips[part.k0].dir||((dL(sm)+dR(sm))/2<0?1:-1),L=s1-s0,h=L>7?2.4:0,a=dir>0?s0+h:s0,b=dir>0?s1:s1-h,w=0.12;
@@ -8201,6 +8345,12 @@ KD.line=(pl,ln,c)=>{
     if(k==='dsolid')return P(L)+P(R);if(k==='ddash')return P(L,da)+P(R,da);
     if(k==='sdash')return P(f?R:L)+P(f?L:R,da);
     const d2=' stroke-dasharray="'+f2(ln.dash[0]/2)+' '+f2(ln.dash[1]+ln.dash[0]/2)+'"';return P(f?R:L,da)+P(f?L:R,d2)}
+  if(k==='pave'){const q=roundOffset(pl,()=>w/2,1).concat(roundOffset(pl,()=>w/2,-1).slice().reverse()),d=pth(q,1);return'<path d="'+d+'" class="f-'+(ln.mat||'concrete')+'"/><path d="'+d+'" fill="none" stroke="'+KERB.ink+'" stroke-width="'+KERB.line+'" opacity=".6"/>'}
+  if(k==='net'){const T=ln.net||'hedge',S=(c,w,x)=>'<path d="'+pth(pl)+'" fill="none" stroke="'+c+'" stroke-width="'+f2(w)+'" stroke-linejoin="round" '+(x||'')+'/>',sh=S(ART.shade,w,'stroke-linecap="'+(T==='hedge'?'round':'butt')+'" opacity=".2" transform="translate('+f2(SIDE.sx()*w*0.25+0.06)+' '+f2(w*0.3+0.08)+')"');
+    if(T==='hedge')return sh+S(ART.hedge[0],w,'stroke-linecap="round"')+S(ART.hedge[1],w*0.62,'stroke-linecap="round"');
+    if(T==='wall')return sh+S(KERB.ink,w)+S(ART.kerb,max(0.05,w-0.07));
+    const post=(o,r)=>lineStations(pl,{os:o}).map(q=>'M'+f2(q.p[0]-r)+' '+f2(q.p[1])+'h'+f2(2*r)).join('');
+    return sh+(T==='rail'?S(ART.vent[1],w)+S(ART.vent[0],w*0.4):S(ART.timber,w))+'<path d="'+post(T==='rail'?2:2.4,T==='rail'?0.1:0.09)+'" fill="none" stroke="'+(T==='rail'?ART.glass:ART.timber)+'" stroke-width="'+(T==='rail'?0.2:0.2)+'"/>'}
   const cum=cumLen(pl),L=cum[cum.length-1],at=u=>{const q=polyAt(pl,cum,clamp(u,0,L)),t=polyAt(pl,cum,clamp(u+0.05,0,L)),b=polyAt(pl,cum,clamp(u-0.05,0,L)),d=unit(sub(t,b));return{p:q,n:[-d[1],d[0]]}};
   if(k==='shark'){const b=ln.base||0.5,h=(ln.h||0.6)*(ln.flip?-1:1),sp=ln.sp==null?0.5:ln.sp;let d='';for(let u=sp/2;u+b<=L+0.01;u+=b+sp){const a=at(u),m=at(u+b/2),e=at(u+b),t=add(m.p,mul(m.n,h));d+='M'+f2(a.p[0])+' '+f2(a.p[1])+'L'+f2(t[0])+' '+f2(t[1])+'L'+f2(e.p[0])+' '+f2(e.p[1])+'Z'}return'<path d="'+d+'" fill="'+c+'"/>'}
   if(LOBJ(k)){let s='';for(const it of lineItems(pl,ln))s+='<g transform="translate('+f2(it.x)+' '+f2(it.y)+') rotate('+f2(it.r*180/PI)+') scale('+f2(it.sc)+')">'+OBJSVG[it.t](it)+'</g>';return s}
@@ -8239,11 +8389,15 @@ CPD.at=(p,a,s)=>'<g transform="translate('+f2(p[0])+' '+f2(p[1])+') rotate('+f2(
 /* An entrance is drawn from cpDriveGeo (the street's own kerb, nature strip and footpath at that station): the throat, the walking
    route across it, the kerb returns, the island of a divided entrance, lane lines, the holding line and an arrow in each lane. */
 // centre lines of the kerbs either side of an entrance, from the street's kerb line round to the kerb of the site
-CPD.returns=(G,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,H}=q,h=KERB.w/2;return[-1,1].map(sg=>{const o=[];for(let i=0;i<=8;i++){const t=i/8*PI/2;o.push(M(sg*(hw+rad-(rad-h)*sin(t)),rad-(rad-h)*cos(t)))}return pth(o.concat([M(sg*(hw+h),max(rad,H-h))]))}).join('')};
-CPD.drive=(G,cp,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,Hf,H,y0,y1,st,gl,lw,isl,dm}=q,arc=sg=>{const o=[];for(let i=0;i<=8;i++){const t=i/8*PI/2;o.push(M(sg*(hw+rad-rad*sin(t)),rad-rad*cos(t)))}return o};
+// (the kerb beside an entrance need not run on straight: beside a build-out or a bay it is still on its way out or in. mouth: how far the
+// kerb stands from where it is at the middle of the entrance, x along the street; each return starts from the kerb where it meets it)
+CPD.mouth=q=>x=>{const s=clamp(q.s+x,q.R.sA,q.R.sB),k=kerbs(q.R,s);return k?q.sd*(edgeD(q.R.m.edges[q.sd<0?k.a:k.b],s)-q.dk):0};
+CPD.arc=(q,sg,h)=>{const Y=CPD.mouth(q),e=q.hw+q.rad,a=Y(sg*e)+h,d=max(0.4,min(q.H-0.2,Y(sg*q.hw)+q.rad)-a),o=[];for(let i=0;i<=12;i++){const t=i/12*PI/2,x=sg*(e-(q.rad-h)*sin(t));o.push(q.M(x,max(a+d*(1-cos(t)),i<12?Y(x)+h:-9)))}return o};
+CPD.returns=(G,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,H}=q,h=KERB.w/2;return[-1,1].map(sg=>pth(CPD.arc(q,sg,h).concat([M(sg*(hw+h),max(rad,H-h))]))).join('')};
+CPD.drive=(G,cp,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,Hf,H,y0,y1,st,gl,lw,isl,dm}=q,arc=sg=>CPD.arc(q,sg,0),Y=CPD.mouth(q),lip=[];for(let i=0;i<=24;i++){const x=(1-i/12)*(hw+rad);lip.push(M(x,min(0,Y(x))-0.3))}
   const L=arc(-1),Rr=arc(1),end=H+0.45,line=(pts,w,col,x)=>'<path d="'+pth(pts)+'" fill="none" stroke="'+(col||ART.paint)+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"'+(x||'')+'/>',band=(u0,u1,x0,x1)=>pth([M(x0==null?-hw:x0,u0),M(x1==null?hw:x1,u0),M(x1==null?hw:x1,u1),M(x0==null?-hw:x0,u1)],1);
   // the throat: asphalt from the traffic lane to the site, lapped a little over the kerb line so no seam shows
-  let s='<path class="cp-throat" d="'+pth([M(-hw-rad,-0.3)].concat(L,[M(-hw,end),M(hw,end)],Rr.slice().reverse(),[M(hw+rad,-0.3)]),1)+'" fill="'+ART.asph+'"/>';
+  let s='<path class="cp-throat" d="'+pth(L.concat([M(-hw,end),M(hw,end)],Rr.slice().reverse(),lip),1)+'" fill="'+ART.asph+'"/>';
   if(gl>0.3)s+='<path d="'+band(Hf-0.05,end)+'" fill="'+CPC.pave+'"/>';      // beyond the street's own ground the throat is the car park's pavement
   if(st==='E'&&y0!=null){const a0=y0-0.18,a1=y1+0.18;
     s+='<path d="'+band(a0-0.55,a0)+'" fill="'+ART.shade+'" opacity=".22"/><path d="'+band(a1,a1+0.55)+'" fill="'+ART.shade+'" opacity=".22"/><path class="cp-raised" d="'+band(a0,a1)+'" style="fill:url(#p-cpb-'+(CPBRICK[a.mat]?a.mat:'brick')+')"/>';
@@ -8439,7 +8593,8 @@ function initInput(){
       else{const a=[...IN.pts.values()];IN.pinch={d:dist(a[0],a[1]),c:mix(a[0],a[1],0.5)}}      // one of three fingers lifted: the pinch carries on from the two that remain, without a jump
       return}
     const dn=IN.down;IN.down=null;IN.pan=null;
-    if(IN.rt){IN.rt=0;if(e.type==='pointercancel')RT.abort();else RT.up(toWorld(e.clientX,e.clientY),!!(dn&&dn.moved));return}
+    if(e.type==='pointercancel'){if(IN.rt){IN.rt=0;RT.abort()}if(IN.drag)endDrag(true);return}      // the system took the touch away (a call, a gesture of its own): nothing was meant by it
+    if(IN.rt){IN.rt=0;RT.up(toWorld(e.clientX,e.clientY),!!(dn&&dn.moved));return}
     if(IN.drag){const moved=dn&&dn.moved,h=IN.drag.h;endDrag(false);if(!moved)tapHandle(h,dn&&dn.p);return}
     if(dn&&!dn.moved&&performance.now()-dn.t<600)tap(dn.p);
   };
@@ -8456,6 +8611,8 @@ function initInput(){
     else if(e.key==='Escape'&&CPK.pend)CPK.cancel();
     else if(e.key==='Escape'){A.sel=null;A.arm=null;refreshUI()}
   });
+  // sent to the background with a finger down, a page may never be told that it lifted: nothing is left half done, and the next touch is a first touch
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;if(IN.rt){IN.rt=0;RT.abort()}if(IN.drag)endDrag(true);IN.pts.clear();IN.pinch=IN.pan=IN.down=null;IN.pen=null;if(A.D&&A.undo.length)saveLocal()});
   window.addEventListener('resize',()=>{if(IN.drag)return;applyView();refreshUI()});
 }
 
@@ -8474,8 +8631,8 @@ function startDrag(h,p){
       d.mates=nd.g?r.edges.flatMap(q=>q.n.filter(n=>n.g===nd.g&&n!==nd).map(n=>({n,s:n.s,d:n.d}))):[];
       if(!A.linking)A.sel={t:'edge',road:h.road,edge:h.edge,node:h.node,s:nd.s};
     }else{d.orig=JSON.stringify(e.n);d.q0=polyProj(R.al,R.cum,p).d;d.s=h.s}
-  }else if(t==='corner'||t==='jmove'||t==='rbi'||t==='rbo'){d.j=juncOf(D,h.j)}
-  else if((t==='bend'||t==='jmove')&&!A.base.free){toast('The alignment is fixed in this place');return false}
+  }else if(t==='bend'&&!A.base.free){toast('The alignment is fixed in this place');return false}
+  else if(t==='corner'||t==='rbi'||t==='rbo'){d.j=juncOf(D,h.j)}
   else if(t==='bend'){const R=G.roads[h.road];d.R=R;d.L0=R.L;d.n0=R.m.edges.map(e=>e.n.map(n=>n.s))}
   else if(t==='obj'){d.o=D.objs.find(o=>o.id===h.id);if(!d.o)return false;d.bin=1;A.lift=d.o.id}
   else if(t==='osize'){d.o=D.objs.find(o=>o.id===h.id);if(!d.o)return false}
@@ -8515,7 +8672,7 @@ function moveDrag(p){
     const JN=G.juncs[h.j],Cn=JN.corners.find(c=>c.key===h.key);if(!Cn||Cn.type!=='f')return;
     const along=dot(sub(p,Cn.X),Cn.bis),r=clamp(round(along/(Cn.k-1)*2)/2,0.5,30);
     d.j.rad=d.j.rad||{};d.j.rad[h.key]=r;d.changed=1;
-  }else if(t==='jmove'){d.j.x=round(p[0]*2)/2;d.j.y=round(p[1]*2)/2;d.changed=1}
+  }
   else if(t==='rbi'){d.j.ri=clamp(round(dist(p,[d.j.x,d.j.y])*2)/2,1.5,16);d.changed=1}
   else if(t==='rbo'){d.j.rw=clamp(round((dist(p,[d.j.x,d.j.y])-(d.j.ri||6))*2)/2,4,10);d.changed=1}
   else if(t==='bend'){
@@ -8607,7 +8764,7 @@ function tapHandle(h,p){
   if(h.t==='send'){const st=roadOf(D,h.road).strips.find(q=>q.id===h.strip),f=h.end<0?'ea':'eb',o=['sq','round','taper','smooth'];edit(()=>{st[f]=o[(o.indexOf(st[f]||'sq')+1)%4]});toast('End: '+({sq:'square',round:'rounded',taper:'tapered',smooth:'smooth'})[st[f]]);return}
   if(h.t==='gmove'||h.t==='gend'){A.sel={t:'dev',g:h.g};refreshUI();return}
   if(h.t==='obj'){A.sub='objects';A.sel={t:'obj',id:h.id};refreshUI();return}
-  if(h.t==='bend'||h.t==='corner'||h.t==='jmove'||h.t==='rbi'||h.t==='rbo')toast('Drag this handle');
+  if(h.t==='bend'||h.t==='corner'||h.t==='rbi'||h.t==='rbo')toast('Drag this handle');
 }
 
 // what stands on the road under a tap in Road customisation: a crossing is its node, a hump or table is itself. Finishes and landings that
@@ -8678,7 +8835,7 @@ const LIBCAT=[
   ['Traffic calming',[].concat(...['Vertical deflection','Horizontal deflection','Road narrowing','Access restrictions','Speed management'].map(g=>['#'+g].concat(calmOf(g))),['diverter'])],
   ['Parking',['S:park','loading','accbay','drive','X:gate']],
   ['Public transport',['busstop','busbay','boarder','floating','tramstop','busgate','S:tram','S:bus']],
-  ['Landscaping and furniture',['O:tree','O:shrub','O:planterbox','trees','T:garden','T:planter','#Furniture','O:bench','O:bollard','O:light','O:rack','O:shelter','O:bin','O:dining','O:fountain']],
+  ['Landscaping and furniture',['O:tree','O:shrub','O:planterbox','O:raingarden','trees','T:garden','T:planter','#Furniture','O:bench','O:bollard','O:light','O:rack','O:shelter','O:bin','O:dining','O:fountain','O:meter']],
   ['Enforcement',['R:30','R:40','R:50','R:60','R:school','R:notruck'].concat(calmOf('Enforcement'))]];
 const FOOT={hump:3,cushion:3,table:8,zebra:4,rzebra:4,sigx:4,refuge:8,cfoot:5,rentry:4,chicane:22,chicane2:30,cisland:10,stagger:26,filter:3,close:3,busgate:3,buildout:9,tramstop:26,pinch:9,busstop:12,busbay:18,boarder:14,floating:16,loading:8,accbay:8,drive:3,trees:20,pocket:30,kturn:30,bikelanes:20};
 const RULEN={sig:'Signals',gw:'Give way',none:'No control',school:'School zone',notruck:'No trucks'},LINEN={solid:'Solid line',dash:'Dashed line',double:'Double line',yellow:'Yellow line',dyellow:'Double yellow',none:'No line'};
@@ -8985,6 +9142,7 @@ function queueTest(){
 
 /* ---------- vehicle pose: the body follows the chord between its rear and its front, so it swings through bends ---------- */
 function vehPose(v){
+  if(v.cls==='tram'){const b=tramBody(v),q=b[0].slice();q.b=b;return q}      // a tram is on its rails: its nose section, and with it all three
   const s=v.seg;
   // The simulation just moved this car to the lane beside it: it is drawn where it was and eases across. If it was still easing
   // out of an earlier move, what was left of that offset (v.ld) carries over, so the body never steps sideways.
@@ -9027,7 +9185,7 @@ VI.place=(G,base,key)=>{
   if(k.indexOf('D:')===0){const d=dst(k.slice(2));return d&&d.label?VI.cap(d.label):VI.COMP[k.slice(2)]?VI.cap(VI.COMP[k.slice(2)])+' corner':'Doorway '+k.slice(2)}
   const pk=k.indexOf('P:')===0?k.slice(2):k;
   for(const r of D.roads)for(const en of['a','b']){const e=r[en];if(e.p!==pk)continue;
-    let dir=VI.COMP[pk];if(!dir){const bb=base.bounds||[-1,-1,1,1],p=en==='a'?r.pts[0]:r.pts[r.pts.length-1],a=(atan2(-(p[1]-(bb[1]+bb[3])/2),p[0]-(bb[0]+bb[2])/2)*180/PI+360)%360;dir=['east','north-east','north','north-west','west','south-west','south','south-east'][round(a/45)%8]}
+    let dir=VI.COMP[pk];if(!dir){const bb=base.bounds||[-1,-1,1,1],p=en==='a'?r.pts[0]:r.pts[r.pts.length-1],a=(atan2(-(p[1]-(bb[1]+bb[3])/2),(p[0]-(bb[0]+bb[2])/2)*SIDE.sx())*180/PI+360)%360;dir=['east','north-east','north','north-west','west','south-west','south','south-east'][round(a/45)%8]}
     return(r.name?r.name+', ':'')+(r.name?dir:VI.cap(dir))+' end'+(k!==pk?' footpath':'')}
   const q=(G.net.props||[]).find(x=>x.key===k);
   if(q){let lab=null,bd=40;for(const d of base.dests||[]){const R=G.roads[d.road];if(!R)continue;const p=ptAt(R,d.s,0),dd=dist(p,q.bd);if(dd<bd){bd=dd;lab=d.label}}
@@ -9182,7 +9340,8 @@ const ctxIc=l=>{for(const q of CTXIC)if(q[0].test(l))return q;return null};
 // The bar never runs off the screen and never scrolls: it takes one row on a phone, two elsewhere. What does not fit waits behind More,
 // the last (least used) first; ways out (Done, Cancel, Remove) always stay. The order an action list is written in is its order of use.
 function ctxBar(items){
-  const c=$('ctx'),sl=A.sel,key=KT.road+'/'+RT.mode+'/'+(sl?[sl.t,sl.road,sl.strip,sl.id,sl.item,sl.row,sl.seg,sl.acc,sl.edge,sl.node,sl.j].join():'');c.innerHTML='';c.classList.remove('all','open');
+  const c=$('ctx'),sl=A.sel,key=KT.road+'/'+RT.mode+'/'+(sl?[sl.t,sl.road,sl.strip,sl.id,sl.item,sl.row,sl.seg,sl.acc,sl.edge,sl.node,sl.j].join():'');c.innerHTML='';c.classList.remove('all','open');c.classList.toggle('deep',!!(sl&&sl.t==='park'&&(sl.item||sl.row||sl.seg||sl.acc)));      // (deep: one element of a car park, with its own way back; a short screen gives it the toolbar's place)
+  
   if(items){items=items.slice();while(items.length>1&&items[items.length-1].txt&&!items[items.length-1].keep&&items[items.length-2].sep)items.splice(-2)}     // no trailing how-to text
   if(!items||!items.some(it=>!it.txt&&!it.sep||it.el)){c.classList.remove('on');return}        // no permanent instructions: the bar appears only when there is something to act on
   c.classList.add('on');
@@ -9201,15 +9360,17 @@ function ctxBar(items){
   if(c.querySelector('.xs'))return;
   const most=innerHeight<=480?1:2,kids=()=>[...c.children].flatMap(e=>e.classList.contains('rtray')?[...e.children]:[e]),rows=()=>{const y=[];for(const e of kids()){const r=e.getBoundingClientRect();if(!r.width||e.classList.contains('sep'))continue;const m=(r.top+r.bottom)/2;if(!y.some(q=>abs(q-m)<16))y.push(m)}return y.length};
   if(rows()>most){
-    const open=ctxBar.open===key,mb=el('button','ib it'+(open?' on':''),RT.svg(RT.IC.more)+'<span>'+(open?'Fewer':'More')+'</span>');mb.setAttribute('aria-label','More controls');mb.setAttribute('aria-expanded',open?'true':'false');mb.onclick=()=>{ctxBar.open=open?null:key;refreshUI()};
+    const small=innerHeight<=480||innerWidth<=480,open=ctxBar.open===key,mb=el('button','ib it'+(open?' on':''),RT.svg(RT.IC.more)+'<span>'+(open?small?'Back':'Fewer':'More')+'</span>');mb.setAttribute('aria-label','More controls');mb.setAttribute('aria-expanded',open?'true':'false');mb.onclick=()=>{ctxBar.open=open?null:key;refreshUI()};
     c.appendChild(mb);c.classList.add('all');c.classList.toggle('open',open);
-    if(!open){const L=kids().filter(e=>e!==mb&&!e.dataset.pin&&!e.classList.contains('sep')),order=L.filter(e=>e.dataset.low).reverse().concat(L.filter(e=>!e.dataset.low).reverse());for(const e of order){if(rows()<=most)break;e.style.display='none'}}
+    // (a phone shows the rest in place of the first row, not under it: the street stays in sight)
+    if(!open||small){const L=kids().filter(e=>e!==mb&&!e.dataset.pin&&!e.classList.contains('sep')),order=L.filter(e=>e.dataset.low).reverse().concat(L.filter(e=>!e.dataset.low).reverse());for(const e of order){if(rows()<=most)break;e.style.display='none'}
+      if(open)for(const e of kids())if(e!==mb&&!e.classList.contains('sep'))e.style.display=e.style.display==='none'?'':'none'}
   }else if(rows()>1)c.classList.add('all');
 }
 
 /* ---------- contextual controls ---------- */
 // which side of the junction a leg lies on
-const legDir=a=>['east','north-east','north','north-west','west','south-west','south','south-east'][round(((atan2(-a.u[1],a.u[0])*180/PI+360)%360)/45)%8];
+const legDir=a=>['east','north-east','north','north-west','west','south-west','south','south-east'][round(((atan2(-a.u[1],a.u[0]*SIDE.sx())*180/PI+360)%360)/45)%8];
 const INS={both:false};
 // the strip that answers this one on the other side of the road: the same use, the same place counted from the kerb
 const sideOf=(R,k,j)=>(R.D[k][j]+R.D[k+1][j])/2<0?'left':'right';
@@ -9247,8 +9408,8 @@ function buildCtx(){
     const side=K.sideOf(R.m,-1).indexOf(k)>=0?-1:K.sideOf(R.m,1).indexOf(k)>=0?1:0;
     if(side)it.push({el:RT.ib(RT.svg('<path d="M3 18h9V11h9" stroke-width="2.200"/><path d="M16 11V5M13.500 6.500L16 4l2.500 2.500" stroke-width="1.500"/>')+'<em style="font:600 12.5px var(--ui);font-style:normal">Kerbside</em>','Edit the kerbside',()=>KS.open(R.id,clamp(sel.s,R.sA+1,R.sB-1),side),{cls:'go'})});
     it.push({el:RT.ib(RT.svg('<rect x="3" y="6" width="18" height="12" rx="2" stroke-width="1.700"/><path d="M8 6v12M13 6v12M17 6v12" stroke-width="1.300"/>')+'<em style="font:600 12.5px var(--ui);font-style:normal">Cross-section</em>','Redesign the cross-section',()=>CS.open(R.id,clamp(sel.s,R.sA+1,R.sB-1),(R.D[k][j]+R.D[k+1][j])/2),{cls:side?'':'go'})});
-    it.push({l:USE[st.use].n+' ▾',ic:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16" opacity=".5"/><path d="M12 15V9M10 11l2-2 2 2"/>',s:USE[st.use].n,on:()=>pickSheet('Use this strip as',USE_ORDER.map(u=>({l:USE[u].n,v:u,a:u===st.use})),u=>edit(()=>{
-      st.use=u;if(USE[u].drive){if(!st.dir)st.dir=(R.D[k][j]+R.D[k+1][j])/2<0?1:-1}else st.dir=0;delete st.fin;delete st.pk}))});
+    it.push({l:USE[st.use].n+' ▾',ic:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16" opacity=".5"/><path d="M12 15V9M10 11l2-2 2 2"/>',s:USE[st.use].n,on:()=>pickSheet('Use this strip as',USE_ORDER.map(u=>({l:USE[u].n,v:u,a:u===st.use})),u=>eachSide(R,k,(R2,k2)=>{const q=R2.m.strips[k2];
+      q.use=u;if(USE[u].drive){if(!q.dir)q.dir=(R2.D[k2][j]+R2.D[k2+1][j])/2<0?1:-1}else q.dir=0;delete q.fin;delete q.pk}))});
     // with nodes on the road, the width applies to the stretch between the two nodes either side of the tap, eased in at each
     const sg=stretchAt(R,sel.s);
     {if(sg){const{s0,s1}=sg,seg=d=>eachSide(R,k,(R2,k2)=>K.ops.segWidth(A.D,A.G,{road:R.id,strip:R2.m.strips[k2].id,s0,s1,width:f2(max(0.3,w+d)),align:st.use==='park'?sideOf(R2,k2,j):undefined}));
@@ -9259,7 +9420,7 @@ function buildCtx(){
     else it.push({l:'Width',step:{val:w.toFixed(1)+' m',dec:()=>eachSide(R,k,(R2,k2)=>{opWidth(R2,k2,-0.2)}),inc:()=>eachSide(R,k,(R2,k2)=>{opWidth(R2,k2,0.2)})}})}
     if(st.use==='park'&&w>0.25&&(!sg||sg.s1-sg.s0>28))it.push({l:'No parking for 20 m here',on:()=>clear20(R,k,clamp(sel.s,R.sA,R.sB))});
     const mk=mirrorOf(R,k,j);if(mk>=0)it.push({l:'Both sides',a:INS.both,on:()=>{INS.both=!INS.both;refreshUI()}});
-    if(USE[st.use].drive)it.push({l:'Reverse direction',on:()=>edit(()=>opSetDir(R,k))});
+    if(USE[st.use].drive)it.push({l:'Reverse direction',on:()=>eachSide(R,k,(R2,k2)=>{opSetDir(R2,k2)})});
     it.push({l:'◂ Move',on:()=>{if(k<1)return toast('Already at the edge');KT.run('swapStrips',{road:R.id,k:k-1})}},{l:'Move ▸',on:()=>{if(k>=R.m.strips.length-1)return toast('Already at the edge');KT.run('swapStrips',{road:R.id,k})}});
     it.push({l:'Road ▾',on:()=>pickSheet(esc(R.m.name||'Road'),[{l:'Insert a node here',v:'node'},{l:'Add an alignment point here',v:'bend'},{l:'One way, this direction',v:'one'},{l:'Two way',v:'two'},{l:'Delete this road',v:'del'}],v=>{
       if(v==='one'||v==='two')return edit(()=>roadWay(R,v==='two'?0:st.dir||1));
@@ -9267,11 +9428,11 @@ function buildCtx(){
       else if(v==='bend'){const c=polyAt(R.al,R.cum,sel.s,R.tg);KT.run('bendAdd',{road:R.id,p:[c[0],c[1]]})}
       else{const o=KT.run('roadDelete',{road:R.id});if(o){A.sel=null;refreshUI()}}})});
     if(st.use==='park')it.push({l:'Turn lane at junction',on:()=>{runPreset('kturn',locate(G,ptAt(R,clamp(sel.s,R.sA,R.sB),(R.D[k][j]+R.D[k+1][j])/2)));A.sel=null;refreshUI()}});
-    if(st.use==='park')it.push({l:'Marks: '+({T:'T',none:'none'}[st.pm]||'boxes'),on:()=>edit(()=>{st.pm=st.pm==='T'?'none':st.pm==='none'?undefined:'T'})});
-    if(st.use==='park')it.push({l:'Bays: '+({perp:'90°',angle:'angled'}[st.pk]||'parallel'),on:()=>edit(()=>{st.pk=st.pk==='angle'?'perp':st.pk==='perp'?undefined:'angle';if(st.pk&&w<(st.pk==='perp'?4.6:3.8))toast('Widen the strip to at least '+(st.pk==='perp'?'4.6':'3.8')+' m for these bays')})});
+    if(st.use==='park')it.push({l:'Marks: '+({T:'T',none:'none'}[st.pm]||'boxes'),on:()=>{const v=st.pm==='T'?'none':st.pm==='none'?undefined:'T';eachSide(R,k,(R2,k2)=>{R2.m.strips[k2].pm=v})}});
+    if(st.use==='park')it.push({l:'Bays: '+({perp:'90°',angle:'angled'}[st.pk]||'parallel'),on:()=>{const v=st.pk==='angle'?'perp':st.pk==='perp'?undefined:'angle';eachSide(R,k,(R2,k2)=>{R2.m.strips[k2].pk=v});if(v&&w<(v==='perp'?4.6:3.8))toast('Widen the strip to at least '+(v==='perp'?'4.6':'3.8')+' m for these bays')}});
     if(sg){const cf=segFill(A.D,R,st,sg),now=cf?cf.mat:(st.fin||USE[st.use].fin);it.push({l:'Finish of this stretch ▾',on:()=>pickSheet('Finish of this stretch',Object.keys(FIN).map(f=>({l:FIN[f],v:f,a:now===f})),f=>eachSide(R,k,(R2,k2)=>{segFinish(R2,R2.m.strips[k2],sg,f)}))})}
     else if(USE[st.use].lvl||st.use==='bus'||st.use==='bike')it.push({l:'Finish ▾',on:()=>pickSheet('Surface finish',Object.keys(FIN).map(f=>({l:FIN[f],v:f,a:(st.fin||USE[st.use].fin)===f})),f=>eachSide(R,k,(R2,k2)=>{R2.m.strips[k2].fin=f}))});
-    it.push({l:'Remove',warn:1,on:()=>{if(R.m.strips.length<2)return toast('A road needs at least one strip');edit(()=>{removeStrip(R.m,k)});A.sel=null;refreshUI()}});
+    it.push({l:'Remove',warn:1,on:()=>{if(R.m.strips.length<2)return toast('A road needs at least one strip');eachSide(R,k,(R2,k2)=>R2.m.strips.length<2?K.err('A road needs at least one strip'):void removeStrip(R2.m,k2));A.sel=null;refreshUI()}});
     it.push({sep:1},{txt:'Drag the white handles to move a boundary'});
     return it;
   }
@@ -9405,7 +9566,7 @@ const UI={lib:false,
     if(!t)return setMode('view');
     if(t==='node'||t==='mark'||t==='traffic')return setMode(t);
     setMode('build');
-    if(t==='roads'){KT.road='draw';RT.begin()}else if(t==='parks'){KT.road='park';KT.pk=null}else if(t==='presets'){UI.lib=true;A.sel=null}
+    if(t==='roads'){A.sel=null;KT.road='draw';RT.begin()}else if(t==='parks'){A.sel=null;KT.road='park';KT.pk=null}else if(t==='presets'){UI.lib=true;A.sel=null}
     refreshUI();
   },
   build(){const M=$('modes');M.innerHTML='';for(const t of UI.TOOLS){if(!t){M.appendChild(el('i','sep'));continue}const b=el('button','','<svg viewBox="0 0 24 24">'+t[2]+'</svg><span>'+esc(t[1])+'</span>');b.dataset.t=t[0];b.setAttribute('aria-label',t[1]);b.onclick=()=>UI.open(t[0]);M.appendChild(b)}}
@@ -9418,7 +9579,11 @@ const ICON={
   fit:'<svg viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg>',
   menu:'<svg viewBox="0 0 20 20"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg>'
 };
-function setMode(m){UI.lib=UI.drop=false;if(CS.on)CS.close();if(typeof RT!=='undefined')RT.reset();KT.item=null;KT.road=null;KT.draw=null;KT.pk=null;CPK.conf=null;CPK.hv=null;A.mode=m;A.sel=null;A.linking=false;A.sub=m==='traffic'?'rules':'areas';refreshUI()}
+// the thing in hand goes with the player from one tool to the next, where the next tool can hold it: a junction everywhere, a strip as this tool holds strips
+function selFor(m){const s=A.sel,J=m==='build'||m==='node'||m==='traffic';if(!s||!J||!UI.now())return null;if(s.t==='junc')return{t:'junc',j:s.j,ph:m==='traffic'?0:s.ph};
+  if(m==='traffic')return null;if(s.t==='edge')return s;const R=A.G.roads[s.road],k=(s.t==='strip'||s.t==='kstrip')&&R?stripIx(R.m,s.strip):-1;if(k<0)return null;
+  return{t:m==='node'||R.m.strips[k].use==='reserve'?'kstrip':'strip',road:s.road,strip:s.strip,s:s.s==null?R.L/2:s.s}}
+function setMode(m){const keep=selFor(m);UI.lib=UI.drop=false;if(CS.on)CS.close();if(typeof RT!=='undefined')RT.reset();KT.item=null;KT.road=null;KT.draw=null;KT.pk=null;CPK.conf=null;CPK.hv=null;A.mode=m;A.sel=keep;A.linking=false;A.sub=m==='traffic'?'rules':'areas';refreshUI()}
 function togglePlay(){A.playing=!A.playing;refreshUI()}
 
 /* ---------- brief, goals, results ---------- */
@@ -9695,7 +9860,8 @@ KT.overlay=(H,dot,px)=>{
     const sr=A.sel&&(A.sel.t==='strip'||A.sel.t==='road'||A.sel.t==='kstrip')?G.roads[A.sel.road]:null;
     if(sr&&A.base.free)sr.m.pts.forEach((q,i)=>{if(i===0||i===sr.m.pts.length-1)return;s+='<path d="'+pth([sr.m.pts[i-1],q,sr.m.pts[i+1]])+'" class="o-edge sel"/>'+dot(q,9,'o-node on');H({kt:1,t:'kbend',p:q,r:20,road:sr.id,i})});
   }
-  if(A.mode==='traffic'&&KT.tool==='drives')for(const d of D.drives||[]){const R=G.roads[d.road];if(!R)continue;const on=d.id===KT.drv,j=jNear(R,d.s),B=d.side<0?R.D[0][j]:R.D[R.D.length-1][j],w=ACC.way(R.m,d.side,d.s),hw=ACC.dim(d).hw,E=w.lane<0?B:d.side<0?R.D[w.lane][j]:R.D[w.lane+1][j],cut=!ACC.reach(D,R.m,d,G.cellT);
+  // (a driveway of the player's own can be taken hold of where it was put, not only in its window)
+  if(A.mode==='traffic'&&KT.tool==='drives'||A.mode==='build'&&!CS.on&&KT.road!=='draw')for(const d of D.drives||[]){const R=G.roads[d.road];if(!R)continue;const on=d.id===KT.drv,j=jNear(R,d.s),B=d.side<0?R.D[0][j]:R.D[R.D.length-1][j],w=ACC.way(R.m,d.side,d.s),hw=ACC.dim(d).hw,E=w.lane<0?B:d.side<0?R.D[w.lane][j]:R.D[w.lane+1][j],cut=!ACC.reach(D,R.m,d,G.cellT);
     s+='<path d="'+pth([ptAt(R,d.s-hw,B),ptAt(R,d.s+hw,B),ptAt(R,d.s+hw,E),ptAt(R,d.s-hw,E)],1)+'" class="o-edge'+(on?' sel':'')+(cut?' bad':'')+'"/>';const p=ptAt(R,d.s,B+d.side*2);s+=dot(p,on?10:7,'o-node'+(on?' on':''));H({kt:1,t:'kdrv',p,r:on?24:18,id:d.id,road:d.road})}
   if(A.mode==='traffic'&&KT.tool==='enforce')for(const d of D.dets||[]){const g=K.detGeo(G,d);if(!g)continue;const on=d.id===KT.det;s+='<path d="'+pth([g.a,g.b])+'" class="o-edge'+(on?' sel':'')+'"/>'+dot(g.p,on?10:7,'o-node'+(on?' on':''));H({kt:1,t:'kdet',p:g.p,r:on?24:18,id:d.id,road:d.road})}
   if(A.mode==='traffic'&&KT.tool==='check'&&A.sel&&A.sel.t==='junc'&&G.juncs[A.sel.j]&&G.juncs[A.sel.j].cands){
@@ -9757,13 +9923,14 @@ KT.overlay=(H,dot,px)=>{
   }
   return s;
 };
-KT.startDrag=(h,p)=>{if(h.t==='kks'){CS.drag={b:h.i,s:h.s};CS.sel=h.i;IN.drag={h,kt:1,cs:1};return true}if(h.t==='kcs'){CS.drag={k:h.k,s:CS[h.k]};IN.drag={h,kt:1,cs:1};return true}if(h.t==='kgap'||h.t==='kaln'){IN.drag={h,kt:1,tapOnly:1};return true}if(h.t==='kcp'||h.t==='kch')KT.cfocus=h.key;if(h.t==='knode'){A.sel={t:'node',road:h.road,id:h.id};const r=roadOf(A.D,h.road),nd=K.nodeOf(A.D,h);h.bend=-1;if(nd&&K.nodeStyle(A.D,A.G,r,nd)==='bend'){const R=A.G.roads[h.road];r.pts.forEach((q,i)=>{if(i&&i<r.pts.length-1&&abs(polyProj(R.al,R.cum,q).s-nd.s)<1.5)h.bend=i})}}
+KT.startDrag=(h,p)=>{if(h.t==='jmove'){if(!A.base.free){toast('The junction position is fixed in this place');return false}IN.drag={h,kt:1,before:snap(),p0:p,last:null,sel:A.sel};return true}if(h.t==='kks'){CS.drag={b:h.i,s:h.s};CS.sel=h.i;IN.drag={h,kt:1,cs:1};return true}if(h.t==='kcs'){CS.drag={k:h.k,s:CS[h.k]};IN.drag={h,kt:1,cs:1};return true}if(h.t==='kgap'||h.t==='kaln'){IN.drag={h,kt:1,tapOnly:1};return true}if(h.t==='kcp'||h.t==='kch')KT.cfocus=h.key;if(h.t==='knode'){A.sel={t:'node',road:h.road,id:h.id};const r=roadOf(A.D,h.road),nd=K.nodeOf(A.D,h);h.bend=-1;if(nd&&K.nodeStyle(A.D,A.G,r,nd)==='bend'){const R=A.G.roads[h.road];r.pts.forEach((q,i)=>{if(i&&i<r.pts.length-1&&abs(polyProj(R.al,R.cum,q).s-nd.s)<1.5)h.bend=i})}}
   if(h.t==='karm'||h.t==='krot'||h.t==='kcp'||h.t==='kch'||h.t==='kbend'||h.t==='knode'){IN.drag={h,kt:1,before:snap(),p0:p,last:null,sel:A.sel};return true}IN.drag={h,kt:1,before:snap(),p0:p,last:null,sel:A.sel,item:KT.item};return true};
 KT.args=(d,p)=>{
   if(d.h.t.slice(0,3)==='kpk')return CPK.args(d,p);
   if(d.h.t==='karm'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),off=max(0,round((d.h.end==='a'?q.s:R.L-q.s)/KT.snap)*KT.snap);return['armSet',{j:d.h.j,road:d.h.road,off},()=>'End offset '+off.toFixed(1)+' m']}
   if(d.h.t==='knode'){if(d.h.bend>0)return['bendSet',{road:d.h.road,i:d.h.bend,p:[round(p[0]),round(p[1])]},()=>'Bend node'];
     const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),st=max(KT.snap||0.5,0.5),sv=round(q.s/st)*st;return['nodeSlide',{road:d.h.road,id:d.h.id,s:sv},()=>'Node at '+sv.toFixed(1)+' m']}
+  if(d.h.t==='jmove'){const x=round(p[0]*2)/2,y=round(p[1]*2)/2;return['nodeMove',{j:d.h.j,x,y},()=>'Junction moved '+dist([x,y],d.p0).toFixed(1)+' m']}
   if(d.h.t==='kbend')return['bendSet',{road:d.h.road,i:d.h.i,p:[round(p[0]),round(p[1])]},()=>'Alignment point'];
   if(d.h.t==='krot'){const Ar=A.G.juncs[d.h.j].arms.find(q=>q.R.id===d.h.road),v=sub(p,Ar.o),y=dot(v,Ar.nR),x=dot(v,Ar.u),st=KT.snap>=1?5:KT.snap>=0.5?1:0.5;let rot=y>0.3?round(-Math.atan(x/y)*180/PI/st)*st:0;if(abs(rot)<st*1.01&&st>=1&&abs(-Math.atan(x/y)*180/PI)<st*0.6)rot=0;rot=clamp(rot,-60,60);
     return['armSet',{j:d.h.j,road:d.h.road,rot},()=>'Cut turned '+rot.toFixed(st<1?1:0)+'°']}
@@ -9798,6 +9965,7 @@ KT.endDrag=abort=>{
   A.sel=d.sel;refreshUI();
 };
 KT.tapHandle=h=>{
+  if(h.t==='jmove')return toast('Drag this handle to move the junction');
   if(h.t.slice(0,3)==='kpk'){CPK.tapHandle(h);return refreshUI()}
   if(h.t==='kitem'){KT.item=KT.item&&KT.item.id===h.item.id?null:h.item;KT.tab='Lines';KT.row=h.item.row}
   else if(h.t==='kgap'){KT.run('rowEx',{row:h.row,at:h.at});return refreshUI()}
@@ -9871,7 +10039,7 @@ KT.panel=()=>{
   P.className='on'+(KT.min?' min':'')+(A.mode==='traffic'?' tm':A.mode==='node'?' nc':' imt');P.innerHTML='';const h=KT.host(),m=A.mode;
   const sl=A.sel,title=m==='traffic'?'Traffic Manager':m==='node'?'Node Controller'+(sl&&sl.t==='junc'?' · Junction':sl&&sl.t==='edge'?' · Boundary':h?' · '+KT.name(h):''):'Marking Tool'+(h?' · '+KT.name(h):'');
   const hd=el('div','kh'),bk=el('button','kbtn','‹ Back'),mn=el('button','kbtn',KT.min?'▴':'▾');bk.onclick=KT.back;mn.setAttribute('aria-label','Collapse or expand the panel');mn.onclick=()=>{KT.min=!KT.min;KT.panel()};
-  hd.append(bk,el('b','',esc(title)));if(m==='traffic'){const q=el('button','kbtn','?');q.setAttribute('aria-label','Show or hide the hints');q.onclick=()=>{KT.hintOff=!KT.hintOff;KT.panel()};hd.appendChild(q)}hd.appendChild(mn);P.appendChild(hd);KT.movable(P,hd);
+  hd.append(bk,el('b','',esc(title)));if(m==='traffic'){const q=el('button','kbtn','?');q.setAttribute('aria-label','Show or hide the hints');q.onclick=()=>{if(KT.tool==='timed'&&A.sel&&A.sel.t==='junc')KT.hintOn=!KT.hintOn;else KT.hintOff=!KT.hintOff;KT.panel()};hd.appendChild(q)}hd.appendChild(mn);P.appendChild(hd);KT.movable(P,hd);
   if(KT.min)return;const B=el('div','kb');P.appendChild(B);
   KT.ctxRow(B);
   if(m==='traffic')return KT.pTraffic(B);
@@ -10033,7 +10201,7 @@ KT.paste=(h,src)=>{
 KT.hints=()=>{const t=KT.tool,sel=A.sel,JN=sel&&sel.t==='junc'?A.G.juncs[sel.j]:null,L=[];
   if(t==='toggle')L.push(['Tap','a junction: lights on or off']);
   else if(t==='timed'){if(KT.ttlInto)L.push(['Tap','the junction to add to this plan'],['Tap','Cancel in the window to stop adding']);else if((KT.ttlSel||[]).length)L.push(['Tap','another junction to add it, or a ringed one to drop it'],['Tap','Setup timed traffic light when the list is right']);
-    else if(JN)L.push(['Tap','a step in the list to edit it and see its lights'],['Tap','a light on the map to switch that movement red or green in this step'],['Tap','Start to run the plan, Stop to hold the step in hand'],['Tap','another junction to open its plan']);
+    else if(JN)L.push(['Tap','a step in the list to edit it and see its lights'],['Tap','a light on the map to switch that movement red or green in this step'],['Tap','Hold this step to keep it green on the street, Run the plan to let it go on'],['Tap','another junction to open its plan']);
     else L.push(['Tap','a junction with lights to open its plan'],['Tap','junctions without lights to gather them for one plan'])}
   else if(t==='manual')L.push(JN?['Tap','a stage to hold it green; Automatic lets the plan run']:['Tap','a junction to direct its lights by hand']);
   else if(t==='connector'){if(A.linking)L.push(['Tap','a white lane end to connect or disconnect it'],['Tap','the coloured lane end again to put it down']);else if(JN)L.push(['Tap','a coloured lane end to pick it up'],['Tap','Reset connections to return to the automatic ones']);else L.push(['Tap','a junction to see its lane ends'])}
@@ -10067,14 +10235,15 @@ KT.tmSplit=(B,hint)=>{const W=$('kp2');if(!W)return;const body=el('div','kb'),ke
 KT.tick=()=>{const R=typeof document!=='undefined'&&$('ttl-run');if(!R||A.mode!=='traffic'||!A.sel||A.sel.t!=='junc')return;const JN=A.G.juncs[A.sel.j],sim=A.sim,S=sim&&JN&&sim.sig[JN.id];if(!S||!JN.phases.length)return;
   const i=min(S.i,JN.phases.length-1),p=JN.phases[i],man=sim.manual&&sim.manual[JN.id]!=null,fw=p.tx&&S.fw&&S.st==='g'&&S.t>=p.t?' · flow '+S.fw[0]+', wait '+S.fw[1]:'';
   R.className='tsrun'+(man?' off':'');R.dataset.i=i;R.dataset.st=man?'held':S.st;
-  R.innerHTML=man?'<b>Stopped</b> · state '+(i+1)+' is held on the street':'<b>Running</b> · state '+(i+1)+' · '+(S.st==='g'?(S.t<p.t?max(0,ceil(p.t-S.t))+' s left':p.tx?'extending, up to '+max(0,ceil(p.tx-S.t))+' s more':'changing')+fw:S.st==='a'?'amber':'all red');
+  R.innerHTML=man?'<b>Held</b> · state '+(i+1)+' stays green on the street. Test design still runs the whole plan':'<b>Running</b> · state '+(i+1)+' · '+(S.st==='g'?(S.t<p.t?max(0,ceil(p.t-S.t))+' s to go':p.tx?'extending, up to '+max(0,ceil(p.tx-S.t))+' s more':'changing')+fw:S.st==='a'?'amber':'all red');
   const L=$('ttl-steps');if(L)[...L.children].forEach((r,k)=>r.classList.toggle('run',k===i))};
 KT.pTraffic=B=>{KT.pTraffic0(B);const hint=B.querySelector('.khint');if(hint)KT.tmSplit(B,hint);KT.tick()};
 KT.pTraffic0=B=>{
   const pal=el('div','kpal'),cur=KT.TOOLS.find(t=>t[0]===KT.tool),grp=KT.palOf(KT.tool);
   KT.PAL.forEach((q,ix)=>{const t=KT.TOOLS.find(x=>x[0]===q[0]),on=grp===q,b=el('button',on?'on':'','<svg viewBox="0 0 24 24"><path d="'+t[3]+'"/></svg>');b.setAttribute('aria-label',q[1]);b.title=q[1];if(ix===5)pal.appendChild(el('i','br'));
     b.onclick=()=>{KT.tool=on&&KT.tool===q[0]?KT.tool:q[0];A.sel=null;A.linking=false;refreshUI()};pal.appendChild(b)});
-  const hint=el('div','khint'+(KT.hintOff?' off':''),'<b>'+esc(grp[1])+'</b><p>'+esc(cur[2])+'</p>');
+  // (once a junction's plan is open the room goes to the plan; ? brings the hints back)
+  const plan=KT.tool==='timed'&&A.sel&&A.sel.t==='junc',hint=el('div','khint'+((plan?!KT.hintOn:KT.hintOff)?' off':''),'<b>'+esc(grp[1])+'</b><p>'+esc(cur[2])+'</p>');
   {const hl=el('div','khl');for(const[k,t]of KT.hints())hl.appendChild(el('div','','<kbd>'+esc(k)+'</kbd> '+esc(t)));hint.appendChild(hl)}
   if(grp[2])hint.insertBefore(KT.pick(grp[2],KT.tool,v=>{KT.tool=v;A.sel=null;refreshUI()}),hint.children[1]);
   const whenRow=()=>KT.rowEl('In force',KT.sel2(Object.keys(HOURN).map(k=>[k,HOURN[k]]),KT.when||'all',v=>{KT.when=v;KT.panel()}));
@@ -10136,9 +10305,9 @@ KT.pTraffic0=B=>{
     B.appendChild(el('p','kw',p.tx?'After '+p.t+' s this step goes on, up to '+p.tx+' s, while the vehicles moving on its green lights number at least '+(p.ws||1)+' × those standing at its red ones.':'A fixed step: '+p.t+' s of green, then 3 s amber and 2 s all red. Tap the lights on the map to choose which movements go.'));
     // running: start, stop (hold the step in hand), skip
     const run=el('div','tsrun');run.id='ttl-run';B.appendChild(run);
-    {const act=el('div','ka');act.append(KT.btn(held()?'Start':'Stop',()=>{if(!sim)return;sim.manual=sim.manual||{};
+    {const act=el('div','ka');act.append(KT.btn(held()?'Run the plan':'Hold this step',()=>{if(!sim)return;sim.manual=sim.manual||{};
         if(held()){const L=grp.length?grp:[j];for(const q of L){delete sim.manual[q.id];const S=sim.sig[q.id];if(S){S.i=grp.length?0:cur;S.t=0;S.st='g';S.sync=0}}if(!A.playing)togglePlay()}else sim.manual[j.id]=cur;refreshUI()},{a:held()}),
-      KT.btn('Skip',()=>{if(sim&&!held()){sim.skipStep(j.id);if(!A.playing)togglePlay()}KT.tick()},held()?{dis:'The plan is stopped: Start it first'}:{}));B.appendChild(act)}
+      KT.btn('Skip',()=>{if(sim&&!held()){sim.skipStep(j.id);if(!A.playing)togglePlay()}KT.tick()},held()?{dis:'A step is held: run the plan first'}:{}));B.appendChild(act)}
     const act=el('div','ka');act.append(KT.btn('Add junction to TTL',()=>{let g=j.ttl;if(!g){g=K.id(A.D,'ttl');edit(()=>{juncOf(A.D,j.id).ttl=g})}KT.ttlInto=g;A.sel=null;refreshUI()}));
     if(grp.length)act.append(KT.btn('Remove junction from TTL',()=>{KT.run('ttl',{remove:j.id});refreshUI()}),KT.btn('Remove entire TTL',()=>{KT.run('ttl',{clear:j.ttl});A.sel=null;refreshUI()},{warn:1}));B.appendChild(act)}
   if((KT.tool==='timed'||KT.tool==='manual')&&JN&&j.ctrl==='signals'&&JN.phases&&JN.phases.length){
@@ -10279,6 +10448,7 @@ KT.mkTap=p=>{
     if(S.tool==='auto'){const l=lineAt(p,max(0.8,16/A.view.k),true);const lr=l&&l.kind==='paint'&&G.rl.find(R=>R.lines.some(q=>q.key===l.key));if(lr){const o=KT.run('mkFromAuto',{road:lr.id,key:l.key});S.tool=null;if(o)KT.mkSel('l',o.id)}else toast('Tap one of the road’s own lines');return true}
     if(near){if(S.seq.length&&S.seq[0]!==near){const o=KT.run('mkAddLine',{a:S.seq[0],b:near,curve:S.curve});S.seq=[];if(o)KT.mkSel('l',o.id);else refreshUI()}else{S.seq=[near];S.sel=null;refreshUI();toast('Now tap the point to join it to')}return true}
     let b=null,bd=max(0.6,12/A.view.k);for(const o of G.mk?G.mk.lines:[]){const d=polyDist(p,o.pl);if(d<bd){bd=d;b=o.m.id}}if(b){KT.mkSel('l',b);return true}
+    if(!S.seq.length&&lineAt(p,max(0.3,7/A.view.k),true))return false;      // a line already there is picked up, not covered with a new point
     const o=KT.run('mkAddPoint',{p,snap:max(0.5,10/A.view.k)});if(o){if(S.seq.length){const l=KT.run('mkAddLine',{a:S.seq[0],b:o.id,curve:S.curve});S.seq=[];if(l)KT.mkSel('l',l.id)}else{S.seq=[o.id];refreshUI()}}return true}
   if(tab==='Crosswalks'){
     if(S.tool&&S.tool.indexOf('x:')===0){const loc=locate(G,p);if(!loc||!loc.R){toast('Tap a street');return true}const kb=kerbs(loc.R,loc.s);if(!kb)return true;const s0=round(loc.s)-2;
@@ -10376,7 +10546,7 @@ KT.mkOverlay=(H,dot,px)=>{
 };
 // ---- style catalogue: every style is a drawn tile
 KT.tiles=(items,cur,set,cls)=>{const w=el('div','ktiles'+(cls?' '+cls:''));for(const it of items){const b=el('button','ktile'+(it.v===cur?' on':''),it.svg+'<span>'+esc(it.l)+'</span>');b.setAttribute('aria-label',it.l);b.title=it.l;b.onclick=()=>set(it.v);w.appendChild(b)}return w};
-KT.lineTile=k=>{const d=LSTY[k],ln=Object.assign({w:0.9,col:'white'},d,{st:k});if(d.dash)ln.dash=[5,4];if(d.gap)ln.gap=1.1;if(k==='shark'){ln.base=4;ln.h=4.4;ln.sp=2.4}if(k==='zigzag'){ln.step=8;ln.amp=4.4}if(k==='prop'){ln.os=10;ln.sc=2.6;ln.obj='planterbox'}if(k==='tree'){ln.os=12;ln.sc=2}if(k==='decal'){ln.os=10;ln.sc=4.6}if(k==='text'){ln.txt='ABC';ln.ts=10;ln.tg=2.2;ln.ob=6}
+KT.lineTile=k=>{const d=LSTY[k],ln=Object.assign({w:0.9,col:'white'},d,{st:k});if(d.dash)ln.dash=[5,4];if(d.gap)ln.gap=1.1;if(k==='shark'){ln.base=4;ln.h=4.4;ln.sp=2.4}if(k==='zigzag'){ln.step=8;ln.amp=4.4}if(k==='prop'){ln.os=10;ln.sc=2.6;ln.obj='planterbox'}if(k==='tree'){ln.os=12;ln.sc=2}if(k==='decal'){ln.os=10;ln.sc=4.6}if(k==='pave')ln.w=8;if(k==='net')ln.w=4;if(k==='text'){ln.txt='ABC';ln.ts=10;ln.tg=2.2;ln.ob=6}
   return'<svg viewBox="0 0 44 22"><rect width="44" height="22" rx="3" fill="'+C.asph+'"/>'+KD.line([[4,k==='shark'?13.5:11],[40,k==='shark'?13.5:11]],ln,C.mark)+'</svg>'};
 KT.objTile=t=>'<svg viewBox="0 0 44 22"><rect width="44" height="22" rx="3" fill="'+C.land+'"/><g transform="translate(22 11) scale('+f2(min(8.5,8.2/OBJ[t].r))+')">'+OBJSVG[t]({id:t})+'</g></svg>';
 KT.decalTile=k=>'<svg viewBox="0 0 44 22"><rect width="44" height="22" rx="3" fill="'+C.asph+'"/><path d="'+DECAL[k].d+'" fill="'+C.mark+'" transform="translate(22 11) scale(9)"/></svg>';
@@ -10438,11 +10608,11 @@ KT.pMarkFree=B=>{
     M.lines.forEach((l,i)=>li('Line '+(i+1),(l.curve?'curved':'straight')+' · '+(LOBJ(lineSt(l))?OBJ[l.obj].n.toLowerCase()+' every '+l.os+' m':lineSt(l)==='text'?'“'+l.txt+'”':lineSt(l)==='decal'?DECAL[l.sym].n.toLowerCase()+' every '+l.os+' m':l.w.toFixed(2)+' m'+(l.dash?' dashed':'')),sel&&sel.id===l.id,()=>KT.mkSel('l',l.id)));
     const act=el('div','ka');act.append(KT.btn('Straight',()=>{S.curve=0;refreshUI()},{a:!S.curve}),KT.btn('Curved',()=>{S.curve=1;refreshUI()},{a:!!S.curve}),KT.btn('Edit a road line',()=>{S.tool=S.tool==='auto'?null:'auto';refreshUI();if(S.tool)toast('Tap one of the road’s own lines to make it editable')},{a:S.tool==='auto'}));Rp.appendChild(act);
     const l=sel&&sel.t==='l'&&M.lines.find(q=>q.id===sel.id),set=s=>KT.run('mkSetLine',{id:l.id,set:s});
-    if(!l)note(S.from?'Now the second point. Another road end makes a line across the junction; the same end makes a stop line. A red point is already joined to this one: tapping it removes that line.':'Tap a coloured point on a road end, then a second one. Tapping bare ground places a free point instead.');
+    if(!l)note(S.from?'Now the second point. Another road end makes a line across the junction; the same end makes a stop line. A red point is already joined to this one: tapping it removes that line.':'Tap a coloured point on a road end, then a second one. Tap a line already there to change it. Tapping bare ground places a free point.');
     else{const k=lineSt(l),look=lineLook(l),all=look2=>KT.run('mkLookAll',{look:look2||look});
       Rp.appendChild(KT.styleHead('l',look,lk=>set({look:lk}),{reset:{w:0.15,col:'white',dash:null},more:[{l:'Apply to all "'+LSTY[k].n+'" lines',on:()=>KT.run('mkLookAll',{look,only:k})},{l:'Apply to all lines',on:()=>all()}]}));
       Rp.appendChild(el('h4','','Style'));Rp.appendChild(KT.tiles(Object.keys(LSTY).map(q=>({v:q,l:LSTY[q].n,svg:KT.lineTile(q)})),k,v=>set({style:v})));
-      if(!LOBJ(k))Rp.appendChild(KT.rowEl('Colour',KT.sel2(Object.keys(MCOL).map(c=>[c,c[0].toUpperCase()+c.slice(1)]),l.col,v=>set({col:v}))));
+      if(!LOBJ(k)&&k!=='pave'&&k!=='net')Rp.appendChild(KT.rowEl('Colour',KT.sel2(Object.keys(MCOL).map(c=>[c,c[0].toUpperCase()+c.slice(1)]),l.col,v=>set({col:v}))));
       if(!LOBJ(k)&&k!=='decal'&&k!=='text')Rp.appendChild(KT.rowEl('Width',KT.num(l.w,'m',0.05,v=>set({w:v}))));
       // the object styles: what stands or is painted along the line, and how it is spaced and placed
       if(LOBJ(k)){Rp.appendChild(el('h4','',k==='tree'?'Tree':'Prop'));Rp.appendChild(KT.tiles(LPROPS[k].map(t=>({v:t,l:OBJ[t].n,svg:KT.objTile(t)})),l.obj,v=>set({obj:v}),'kobj'))}
@@ -10458,6 +10628,8 @@ KT.pMarkFree=B=>{
         if(LOBJ(k)){const n=(A.G.mk.lines.find(o=>o.m.id===l.id)||{items:[]}).items.length;Rp.appendChild(el('p','kw',n+' × '+OBJ[l.obj].n.toLowerCase()+' along this line. '+(OBJ[l.obj].green?'They count as planting, as the same '+(l.obj==='tree'?'trees':'plants')+' do placed one by one.':'Street furniture, as when placed one by one.')))}}
       if(l.dash){Rp.appendChild(KT.rowEl('Dash',KT.num(l.dash[0],'m',KT.snap,v=>set({dash:[v,l.dash[1]]}))));Rp.appendChild(KT.rowEl('Space',KT.num(l.dash[1],'m',KT.snap,v=>set({dash:[l.dash[0],v]}))))}
       if(l.gap!=null)Rp.appendChild(KT.rowEl('Offset between',KT.num(l.gap,'m',0.05,v=>set({gap:v}))));
+      if(k==='pave'){Rp.appendChild(el('h4','','Material'));Rp.appendChild(KT.tiles(LPAVE.map(q=>({v:q,l:FIN[q],svg:KT.matTile(q)})),l.mat||'concrete',v=>set({mat:v})))}
+      if(k==='net'){Rp.appendChild(KT.rowEl('Kind',KT.sel2(Object.keys(LNET).map(q=>[q,LNET[q].n]),l.net||'hedge',v=>set({net:v}))));Rp.appendChild(el('p','kw','For looks: traffic and people are not stopped by it.'))}
       if(k==='shark'){Rp.appendChild(KT.rowEl('Triangle base',KT.num(l.base,'m',0.1,v=>set({base:v}))));Rp.appendChild(KT.rowEl('Triangle height',KT.num(l.h,'m',0.1,v=>set({h:v}))));Rp.appendChild(KT.rowEl('Space',KT.num(l.sp,'m',0.1,v=>set({sp:v}))))}
       if(k==='zigzag'){Rp.appendChild(KT.rowEl('Step',KT.num(l.step,'m',0.5,v=>set({step:v}))));Rp.appendChild(KT.rowEl('Width of zigzag',KT.num(l.amp,'m',0.1,v=>set({amp:v}))))}
       if(k==='shark'||k==='sdash'||k==='asym')Rp.appendChild(KT.rowEl('Alignment',KT.btn(l.flip?'Flipped':'As drawn',()=>set({flip:!l.flip}),{a:!!l.flip})));
@@ -10556,7 +10728,7 @@ KT.fillAt=p=>{const L=A.G.mk?A.G.mk.fills:[];for(const band of[0,1])for(let i=L.
    if(d.h.t==='kband'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),s=round(q.s/KT.snap)*KT.snap;
      if(d.h.e==='mv'){const s0=round((q.s-d.h.len/2)/KT.snap)*KT.snap;return['mkSetFill',{id:d.h.id,set:{band:{s0,s1:s0+d.h.len,move:1}}},()=>'At '+(s0+d.h.len/2).toFixed(1)+' m']}
      return['mkSetFill',{id:d.h.id,set:{band:{[d.h.e]:s}}},()=>(d.h.e==='s0'?'Starts':'Ends')+' at '+s.toFixed(1)+' m']}return ar0(d,p)};
- const th0=KT.tapHandle;KT.tapHandle=h=>{if(h.t==='kcand'){KT.mkCandTap(h.c);return}if(h.t==='kmp'){KT.mkTap(h.p);return}if(h.t==='kband')return;if(h.t==='kdet'){KT.det=h.id;refreshUI();return}if(h.t==='kdrv'){KT.drv=h.id;refreshUI();return}return th0(h)};}
+ const th0=KT.tapHandle;KT.tapHandle=h=>{if(h.t==='kcand'){KT.mkCandTap(h.c);return}if(h.t==='kmp'){KT.mkTap(h.p);return}if(h.t==='kband')return;if(h.t==='kdet'){KT.det=h.id;refreshUI();return}if(h.t==='kdrv'){KT.drv=h.id;if(A.mode!=='traffic'){setMode('traffic');KT.tool='drives'}refreshUI();return}return th0(h)};}
 
 /* ---------- the calming library in the interface ---------- */
 KT.calmPlace=(a,loc,p)=>{
@@ -10845,7 +11017,7 @@ RT.hud=sn=>{let h=$('rt-hud');if(!sn||!RT.pv){if(h)h.style.display='none';return
   let s=esc(parts.join('  ·  '));if(sn.tag)s+='<br><span style="font-weight:500;opacity:.8">'+esc(sn.tag)+'</span>';
   if(RT.pv.o&&RT.pv.o.made){const m=RT.pv.o.made,n=[];for(const[k,t]of[['middle','Middle node'],['bend','Bend node'],['stretch','Stretch node'],['tee','T junction'],['cross','crossing junction'],['arm','junction arm'],['end','End node']])if(m[k])n.push((m[k]>1?m[k]+' × ':'')+t);if(n.length)s+='<br><span style="font-weight:500;opacity:.8">'+esc(n.join(', '))+'</span>'}
   if(RT.pv.err)s+='<br><span style="color:#ffb4a8">'+esc(RT.pv.err)+'</span>';else if(RT.pv.warn)s+='<br><span style="color:#ffd58a">'+esc(RT.pv.warn)+'</span>';
-  h.innerHTML=s;h.style.display='';const x=toScreen(sn.p)[0]-pr.left+18,y=r.top-pr.top+sn.p[1]*v.k+v.ty+18;h.style.left=clamp(x,8,pr.width-h.offsetWidth-8)+'px';h.style.top=clamp(y,8,pr.height-h.offsetHeight-90)+'px'};
+  h.innerHTML=s;h.style.display='';const x=toScreen(sn.p)[0]-pr.left+18,y=r.top-pr.top+sn.p[1]*v.k+v.ty+18;h.style.left=clamp(x,8,pr.width-h.offsetWidth-8)+'px';{const T=$('toast'),low=pr.height-$('dock').offsetHeight-(T.classList.contains('on')?T.offsetHeight+10:0)-22;h.style.top=max(8,y+h.offsetHeight>low?min(y-36,low)-h.offsetHeight:y)+'px'}};
 RT.overlay=(dot,px)=>{let s='';const dash=' stroke-dasharray="'+f2(px(5))+' '+f2(px(5))+'"',ln=(a,cls,x)=>'<path d="'+pth(a)+'" fill="none" '+cls+(x||'')+'/>';
   for(const g of RT.guides)s+=ln([[g[0],g[1]],[g[2],g[3]]],'stroke="#3f7f86" stroke-opacity=".55" stroke-width="'+f2(px(1.2))+'"',dash);
   const pv=RT.pv,q=pv&&pv.q,S=RT.start;
@@ -10983,7 +11155,11 @@ CS.open=(road,s,d)=>{const R=A.G.roads[road];if(!R)return;const P=K.profParse(K.
 CS.prof=()=>{const p=K.profJoin(CS.st);return CS.mid?p.replace('| ',''):p};
 CS.lop=()=>{const P=K.profParse(K.profJoin(CS.st));return!!P&&P.ci>=0&&abs(P.c0-P.w/2)>0.05};
 CS.exOf=()=>CS.st.map(q=>({fin:q.fin||null,kb:q.kb||null,ln:q.ln||null,nw:q.nw?1:0}));
-CS.close=()=>{if(!CS.on)return;CS.on=false;if(CS.shown){CS.shown=false;renderStatic()}CS.err=null;refreshUI();renderOverlay()};
+// the designer closes on the strip that was in hand in it
+CS.pick=()=>{const R=A.G.roads[CS.road];if(!R)return null;const S=R.m.strips,at=S.length===CS.st.length?S[CS.sel]:null;let q=at;
+  if(!q){const P=K.profParse(CS.prof()),c=P&&P.st[CS.sel],s=clamp(CS.s,R.sA,R.sB);if(!c)return null;const l=locate(A.G,ptAt(R,s,(c.d0+c.d1)/2));if(!l||!l.R)return null;return{t:'strip',road:l.R.id,strip:l.R.m.strips[l.k].id,s:l.s}}
+  return{t:q.use==='reserve'?'kstrip':'strip',road:R.id,strip:q.id,s:CS.s}};
+CS.close=()=>{if(!CS.on)return;CS.on=false;if(!CS.side)A.sel=A.G.roads[CS.road]===CS.geo0?CS.pick():null;if(CS.shown){CS.shown=false;renderStatic()}CS.err=null;refreshUI();renderOverlay()};
 CS.args=()=>CS.side?KS.args():({name:'roadDesign',a:Object.assign({road:CS.road,prof:CS.prof(),speed:CS.speed,ex:CS.exOf()},CS.scope==='road'?{}:{s0:CS.s0,s1:CS.s1})});
 CS.dirty=()=>CS.side?KS.changed().length>0:CS.prof()!==CS.prof0||CS.scope!=='road'||JSON.stringify(CS.exOf())!==CS.ex0;
 // the street as it would be, drawn in place
@@ -10991,7 +11167,7 @@ CS.show=()=>{const was=CS.shown;CS.shown=false;CS.err=null;CS.cost=null;
   if(CS.dirty()){const q=CS.args(),D2=JSON.parse(snap()),o=K.ops[q.name](D2,A.G,q.a);
     if(o.err)CS.err=o.err;else{const d=A.D,g=A.G,c0=costOf().tot;try{const G2=buildGeo(D2,A.base);buildNet(G2);A.D=D2;A.G=G2;const why=validate();if(why)CS.err=why;else{CS.cost=costOf().tot-c0;renderStatic();CS.shown=true}}catch(e){CS.err='That cannot be built here'}A.D=d;A.G=g}}
   if(was&&!CS.shown)renderStatic();renderOverlay()};
-CS.apply=()=>{if(!CS.dirty())return CS.close();if(CS.err)return toast(CS.err);const q=CS.args();if(CS.shown){CS.shown=false}const o=KT.run(q.name,q.a);if(!o){renderStatic();return CS.show()}CS.on=false;A.sel=null;refreshUI()};
+CS.apply=()=>{if(!CS.dirty())return CS.close();if(CS.err)return toast(CS.err);const q=CS.args();if(CS.shown){CS.shown=false}const o=KT.run(q.name,q.a);if(!o){renderStatic();return CS.show()}CS.on=false;A.sel=CS.side?null:CS.pick();refreshUI()};
 CS.save=()=>{const s=RT.store('profiles'),n='My road '+(s.length+1),rec={n,prof:CS.prof(),speed:CS.speed};if(CS.exOf().some(x=>x.fin||x.kb||x.ln))rec.ex=CS.exOf();s.unshift(rec);RT.save('profiles',s);toast('Saved as “'+n+'”: it is under Roads, with the other profiles')};
 CS.set=fn=>{fn();CS.sel=clamp(CS.sel,0,CS.st.length-1);CS.show();refreshUI()};
 CS.overlay=(px,H)=>{if(!CS.on)return'';let s=CS.side?KS.overlay(px,H):'';if(CS.scope!=='stretch')return s;const R=A.G.roads[CS.road]||A.G.rl.find(q=>q.m.id===CS.road);if(!R)return s;
@@ -11143,7 +11319,7 @@ KS.dragTo=p=>{const d=CS.drag,L=CS.st,i=d.b,o=KS.at(0,d.s),u=unit(sub(KS.at(1,d.
   const e=$('chip'),l=IN.last||[0,0];e.style.display='';e.style.left=l[0]+16+'px';e.style.top=l[1]-40+'px';e.textContent=KS.NAME(L[i])+' '+L[i].w.toFixed(1)+' m'+(nx?' · '+KS.NAME(nx)+' '+nx.w.toFixed(1)+' m':'')+(CS.err?' · '+CS.err:'');e.style.background=CS.err?'var(--warn)':''};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.0dff325',reg:null};
+const APP={v:'1.0',build:'2026-12-30.e27232e',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
