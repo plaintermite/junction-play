@@ -27,8 +27,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #app{position:fixed;inset:0;-webkit-user-select:none;user-select:none}
 #map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;background:#C1CD9F;display:block;overflow:hidden}
 /* the map is three pictures laid over each other, each kept by the graphics chip: the ground and the street, what moves, and what stands over
-   it. A car that moves has only the middle one drawn again; pushing the map along moves all three and draws none (applyView) */
-#world,.ml{position:absolute;left:0;top:0;width:100%;height:100%;will-change:transform;pointer-events:none}.ml{display:block;overflow:hidden}
+   it. A car that moves has only the middle one drawn again; pushing the map along moves all three and draws none (applyView).
+   Not will-change: with it a browser may keep a part of the scenery at the size it had before a zoom, and it stays soft */
+#world,.ml{position:absolute;left:0;top:0;width:100%;height:100%;transform:translateZ(0);pointer-events:none}.ml{display:block;overflow:hidden}
 
 /* map classes (world units are metres). Colours follow the reference drawing: see ART in 65_art.js */
 .j-asph{fill:url(#road);stroke:#596162;stroke-width:.25;stroke-linejoin:round}
@@ -9562,7 +9563,7 @@ function renderAll(){renderStatic();renderOverlay()}
 // Where the three pictures of the map lie. A map that is only pushed along (pan) is not drawn again: the pictures are moved, by whole points
 // of the screen, and reach over its edges on the sides where there is more of the place to see. They are drawn again when that runs out.
 const LAY={k:0,x:0,y:0,m:[0,0,0,0],M:240,at:'',t:'',pan:false};
-LAY.put=(ox,oy)=>{const t=ox||oy?'translate('+ox+'px,'+oy+'px)':'';if(LAY.at!==t)$('world').style.transform=LAY.at=t};
+LAY.put=(ox,oy)=>{const t=ox||oy?'translate3d('+ox+'px,'+oy+'px,0)':'';if(LAY.at!==t)$('world').style.transform=LAY.at=t};
 function applyView(pan){
   const v=A.view;if(A.base)clampView();
   if(pan&&v.k===LAY.k&&LAY.pan){const p=window.devicePixelRatio||1,ox=round((v.tx-LAY.x)*p)/p,oy=round((v.ty-LAY.y)*p)/p,m=LAY.m;if(ox<=m[0]&&-ox<=m[2]&&oy<=m[1]&&-oy<=m[3]){LAY.put(ox,oy);return}}
@@ -12742,7 +12743,7 @@ KS.dragTo=p=>{const d=CS.drag,L=CS.st,i=d.b,o=KS.at(0,d.s),u=unit(sub(KS.at(1,d.
   const e=$('chip'),l=IN.last||[0,0];e.style.display='';e.style.left=l[0]+16+'px';e.style.top=l[1]-40+'px';e.textContent=KS.NAME(L[i])+' '+L[i].w.toFixed(1)+' m'+(nx?' · '+KS.NAME(nx)+' '+nx.w.toFixed(1)+' m':'')+(CS.err?' · '+CS.err:'');e.style.background=CS.err?'var(--warn)':''};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.dev-40bc3e4',reg:null};
+const APP={v:'1.0',build:'2026-12-30.dev-093d315',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
