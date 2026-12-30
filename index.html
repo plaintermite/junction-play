@@ -74,6 +74,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #sheet.side{background:none;pointer-events:none;justify-content:flex-end;align-items:flex-start;padding:76px 14px 14px}#sheet.side .card{pointer-events:auto;width:300px;max-height:calc(100% - 150px);overflow:auto}#sheet.side .card{max-height:calc(100% - 170px)}#sheet.side .kr{grid-template-columns:1fr 124px;margin:3px 0}#sheet.side .kn input,#sheet.side .kn button,#sheet.side select{height:32px}#sheet.side .ka{margin:0 0 8px}#sheet.side select{height:38px;border:1px solid var(--line);border-radius:10px;font:600 13px var(--ui);background:#fff;padding:0 6px;min-width:0;width:100%}
 .cpsum{font-weight:700;margin:2px 0 8px}.cpnote{color:var(--mute);font-size:12.5px;margin:0 0 6px}.kr small{color:var(--mute);font-size:11px;margin-left:4px}.kr small.bad{color:var(--warn)}
 .o-warn{fill:var(--warn);stroke:#fff;stroke-width:1.5px}
+.o-conf{fill:rgba(214,69,65,.2);stroke:var(--warn);stroke-width:2.5px;vector-effect:non-scaling-stroke;stroke-dasharray:7 4;stroke-linejoin:round;pointer-events:none}
+.o-why{font:700 13px var(--ui);fill:var(--warn);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 
 /* chrome */
 .pill,#modes,#tools,#lib,#ctx,#panel,.card,#toast{background:rgba(250,251,251,.97);border:1px solid var(--line);box-shadow:0 2px 10px rgba(40,52,60,.10)}
@@ -1290,6 +1292,7 @@ K.roadSplit=(D,G,a)=>{
       else if(b.s1>s+0.01){const c=JSON.parse(JSON.stringify(f));c.id=K.id(D,'mf');c.band=Object.assign({},b,{road:id2,a:sm[b.a],b:sm[b.b],s0:0,s1:f2(b.s1-s)});b.s1=s;D.mk.fills.push(c)}}}
   if(D.cuts&&D.cuts[r.id]){const c=D.cuts[r.id];D.cuts[id2]=c.filter(q=>q>s).map(q=>q-s);D.cuts[r.id]=c.filter(q=>q<s)}
   (D.remap=D.remap||[]).push({from:r.id,s0:s,s1:BIG,to:id2,ds:-s});
+  for(const cp of D.parks||[])for(const x of cp.acc||[])if(x.road===r.id&&x.s>s){x.road=id2;x.s=f2(x.s-s)}      // car park entrances beyond the node go with the new road
   return{t:'junc',j:j.id,road:id2};
 };
 // Two neighbouring alignment points that carry two parts of one arc (a curve that was cut and is whole again) become the one point
@@ -1326,6 +1329,7 @@ K.roadJoin=(D,G,a)=>{
   for(const g of D.groups||[])g.m=g.m.map(m=>sm[m]||m);
   D.roads=D.roads.filter(r=>r!==r2);D.juncs=D.juncs.filter(q=>q!==j);
   const M=D.remap=D.remap||[],last=M[M.length-1];if(last&&last.from===r1.id&&last.to===r2.id&&abs(last.s0-L1)<0.6)M.pop();else M.push({from:r2.id,s0:-BIG,s1:BIG,to:r1.id,ds:L1});
+  for(const cp of D.parks||[])for(const x of cp.acc||[])if(x.road===r2.id){x.road=r1.id;x.s=f2(x.s+L1)}
   if(!M.length)delete D.remap;return{t:'road',road:r1.id};
 };
 // Delete a road with everything on it. A junction left with no road goes too.
@@ -2045,7 +2049,7 @@ function buildGeo(D,base,again){
   K.mkSolve(G);                                  // marking points, lines and surfaces, on the finished boundaries
   // what stood where a road now runs is gone; a driveway whose house went with it stops being an access (one more pass settles that)
   for(const cp of D.parks||[])cpAccFix(G,cp);
-  if(scnHide(G)&&!again)return buildGeo(D,base,1);
+  if((cpHomes(G)|scnHide(G))&&!again)return buildGeo(D,base,1);
   parksGeo(G);
   return G;
 }
@@ -2144,6 +2148,7 @@ function parkBays(G,R,k){
         // a bay needs clear kerb: no treatment on it, no crossing across the street, no driveway or entrance behind it
         const band=kerbs(R,s+sp/2),tk=q=>{if(G.cellT[pre+floor(q)])return 1;if(band)for(let z=band.a;z<band.b;z++){const u=G.cellT[R.id+'/'+r.strips[z].id+'/'+floor(q)];if(u&&u.x)return 1}return 0};
         if(tk(s+sp/2)||tk(s+0.6)||tk(s+sp-0.6)||(G.base.prot||[]).some(q=>q.t!=='tree'&&((q.road===R.id&&q.side===side&&q.s>s-1.6&&q.s<s+sp+1.6)||(s+sp>R.L&&pb&&q.road===pb.R.id&&q.s+R.L>s-1.6&&q.s+R.L<s+sp+1.6&&(q.side<0)===((pb.R.D[pb.k][0]+pb.R.D[pb.k+1][0])/2<0))||(s<1.6&&lead!=null&&q.road===pa.R.id&&q.s-pa.R.L>s-1.6&&(q.side<0)===((pa.R.D[pa.k][0]+pa.R.D[pa.k+1][0])/2<0)))))continue;
+        if((G.open||[]).some(o=>o.cp&&o.road===R.id&&o.side===side&&o.s1>s-0.4&&o.s0<s+sp+0.4))continue;      // nor across the opening of a car park entrance
         bays.push({s,mode,sp,side,w});
       }
       if(j===n&&okP(pb))bays.next=s;
@@ -2753,8 +2758,10 @@ function cpFill(D,cp,L,pins){
     const ai=segs.find(s=>s.k==='aisle'&&s.i===r.ai);rows.push({id:uid(),o:r.o.map(f2),u:r.u,n:r.n,len:f2(r.len),ang:r.ang,d:f2(r.d),lean:r.lean,aisle:ai?ai.id:null,inner:r.inner?1:0,pair:r.pair,items,st:'auto'})}
   const sol={rows,segs,meds:L.meds.map(m=>({id:uid(),poly:m.poly.map(p=>p.map(f2)),spine:m.spine?1:0})),short:{},notes:[]};
   // accesses: each joins the nearest point of the circulation; bays in the way of the entry are cleared
-  const acc=cp.acc||[];for(const A of acc){const p=cpAccPt(D,A);if(!p||!segs.length)continue;let best=null,bd=1e9;for(const s of segs){if(s.k==='entry')continue;const q=cpSegAt(p.in,s.a,s.b),dd=dist(p.in,q);if(dd<bd){bd=dd;best=q}}
-    const w=A.kind==='both'||!A.kind?S.link.two:S.link.one;segs.push({id:uid(),a:p.p.map(f2),b:best.map(f2),w,way:A.kind==='in'?1:A.kind==='out'?-1:0,k:'entry',acc:A.id,st:'auto'})}
+  const acc=cp.acc||[];for(const A of acc){const p=cpAccPt(D,A);if(!p||!segs.length)continue;let best=null,bd=1e9;
+    if(A.ang&&A.dir)for(const s of segs){if(s.k==='entry')continue;const x=segX(p.p,add(p.p,mul(A.dir,60)),s.a,s.b);if(x&&x[0]*60<bd){bd=x[0]*60;best=add(p.p,mul(A.dir,bd))}}      // an angled entrance carries straight on to the first aisle it meets
+    if(!best)for(const s of segs){if(s.k==='entry')continue;const q=cpSegAt(p.in,s.a,s.b),dd=dist(p.in,q);if(dd<bd){bd=dd;best=q}}
+    const dm=cpAccDim(A),w=dm.wl+dm.isl;segs.push({id:uid(),a:p.p.map(f2),b:best.map(f2),w,way:A.kind==='in'?1:A.kind==='out'?-1:0,k:'entry',acc:A.id,st:'auto'})}
   const G0=cpGeo({site:cp.site,rows,segs,meds:[],acc:[]});
   for(const sg of G0.segs)if(sg.s.k==='entry')for(const b of G0.bays){if(b.it.t!=='void'&&cpPolyHit(b.poly.map(q=>mix(q,b.c,0.02)),sg.poly))b.it.t='void'}
   // a bay whose front does not lie inside the site (a sloping boundary cuts its corner) is not a bay
@@ -2869,11 +2876,12 @@ function cpGraph(G){
 }
 function cpReach(G,from){const g=G.graph||(G.graph=cpGraph(G)),seen=new Set(),st=[];for(const n of g.N)if(from.some(p=>dist(n.p,p)<1)){seen.add(n);st.push(n)}while(st.length){const n=st.pop();for(const e of n.e){const o=e.a===n?e.b:e.a;if(!seen.has(o)){seen.add(o);st.push(o)}}}return seen}
 function cpConnected(G){const g=G.graph||(G.graph=cpGraph(G));if(!g.N.length)return false;const seen=cpReach(G,[g.N[0].p]);return seen.size===g.N.length}
-// the way from an access to a bay: along the graph to the point of the aisle in front of the bay, then in
-function cpRoute(G,from,b){
+// the way from an access to a bay: along the graph to the point of the aisle in front of the bay, then in. One-way aisles are driven
+// the right way round where there is a way round (rev: the route is for driving out, from the bay to the access)
+function cpRoute(G,from,b,rev){
   const g=G.graph||(G.graph=cpGraph(G));if(!g.N.length)return null;let be=null,bd=1e9,bq=null;for(const e of g.E){const q=cpSegAt(b.front,e.a.p,e.b.p),dd=dist(q,b.front);if(dd<bd){bd=dd;be=e;bq=q}}
   let s=null,sd=1e9;for(const n of g.N){const dd=dist(n.p,from);if(dd<sd){sd=dd;s=n}}if(!be||!s)return null;
-  const D=new Map([[s,0]]),prev=new Map(),open=[s];while(open.length){open.sort((x,y)=>D.get(x)-D.get(y));const n=open.shift();for(const e of n.e){const o=e.a===n?e.b:e.a,c=D.get(n)+e.len;if(!D.has(o)||c<D.get(o)){D.set(o,c);prev.set(o,n);open.push(o)}}}
+  const D=new Map([[s,0]]),prev=new Map(),open=[s];while(open.length){open.sort((x,y)=>D.get(x)-D.get(y));const n=open.shift();for(const e of n.e){const o=e.a===n?e.b:e.a,wrong=e.s.way&&(dot(sub(o.p,n.p),sub(e.s.b,e.s.a))>0?1:-1)*(rev?-1:1)!==e.s.way,c=D.get(n)+(wrong?e.len*4+30:e.len);if(!D.has(o)||c<D.get(o)){D.set(o,c);prev.set(o,n);open.push(o)}}}
   const ca=D.has(be.a)?D.get(be.a)+dist(be.a.p,bq):1e9,cb=D.has(be.b)?D.get(be.b)+dist(be.b.p,bq):1e9;if(min(ca,cb)>=1e9)return null;
   const pts=[];let n=ca<=cb?be.a:be.b;while(n){pts.unshift(n.p);n=prev.get(n)}pts.push(bq,b.front,b.c);return pts;
 }
@@ -2920,6 +2928,7 @@ function cpCheck(D,cp,G){
   // a blind aisle may serve only a few bays
   for(const sg of G.segs){const s=sg.s;if(s.k!=='aisle')continue;const ends=[s.a,s.b].map(p=>{const n=g.N.find(q=>dist(q.p,p)<0.7);return n?n.e.length:0});if(min(ends[0],ends[1])<=1&&max(ends[0],ends[1])<=1&&G.segs.length>1)continue;
     if(ends[0]<=1||ends[1]<=1){const nb=G.bays.filter(b=>b.row.aisle===s.id&&CPT[b.it.t].car).length;if(nb>S.blind*2+2&&sg.len>30)add_('warn','A dead-end aisle serves '+nb+' bays: drivers who find it full must reverse out',mix(s.a,s.b,0.5),[s.id])}}
+  for(const f of G.conf||[])add_('bad','Entrance: '+f.t,f.p,[f.acc]);
   for(const k in cp.short||{})if(cp.short[k]>0)add_(k==='accessible'?'bad':'warn','Short by '+cp.short[k]+' '+(CPT[k]?CPT[k].n.toLowerCase():k)+(k==='motorcycle'||k==='bicycle'?' spaces':cp.short[k]===1?' bay':' bays')+': the site has no room for '+(cp.short[k]===1?'it':'them'),centroid(cp.site));
   return out;
 }
@@ -2927,9 +2936,85 @@ function cpCheck(D,cp,G){
 const cpOf=(D,id)=>(D.parks||[]).find(c=>c.id===id);
 // the nearest place on a road for an entrance from a point: {road,s,side,p (on the road boundary)}
 function cpNearRoad(G,p){let best=null,bd=1e9;for(const R of G.rl){if(!R.P)continue;const n=R.P.length-1;for(let j=0;j<R.S.length;j++){if(R.S[j]<R.sA+3||R.S[j]>R.sB-3)continue;for(const side of[-1,1]){const q=R.P[side<0?0:n][j],dd=dist(p,q);if(dd<bd){bd=dd;best={road:R.id,s:f2(R.S[j]),side,p:[f2(q[0]),f2(q[1])]}}}}}return best&&Object.assign(best,{dist:bd})}
-function cpAccFix(G,cp){for(const a of cp.acc||[]){const R=G.roads[a.road];if(!R){a.p=null;continue}const j=jNear(R,clamp(a.s,R.sA,R.sB)),q=R.P[a.side<0?0:R.P.length-1][j];
-    // the entrance crosses from the road boundary to the nearest point of the site
-    let bp=null,bd=1e9;for(let i=0;i<cp.site.length;i++){const s=cpSegAt(q,cp.site[i],cp.site[(i+1)%cp.site.length]),dd=dist(q,s);if(dd<bd){bd=dd;bp=s}}a.rp=[f2(q[0]),f2(q[1])];a.p=bp.map(f2);const c=centroid(cp.site);a.q=add(bp,mul(unit(sub(c,bp)),2)).map(f2);a.gap=f2(bd)}}
+/* ---- entrances ----
+   An entrance is anchored to a street (road, station, side) and built from that street as it stands: the kerb line, the nature strip
+   and the footpath at that station. D: the kerb opens and both ends turn in to an asphalt throat. E: the same, and the footpath
+   carries across raised in brick. F: entry and exit either side of a raised planted island. Everything else here (the lanes each
+   way, the island, the opening the street reserves, what is in the way) is read from that one geometry. */
+const CPDRV={D:{n:'Recessed kerb returns'},E:{n:'Raised paved crossing'},F:{n:'Divided entrance'}},CPLANE=2.7,CPTURN={li:'Left in',ri:'Right in',lo:'Left out',ro:'Right out'};
+// the make-up of an entrance from its own settings: lanes each way, their width, the island, the lean of the throat
+function cpAccDim(a){const kind=a.kind||'both',nin=kind==='out'?0:clamp(a.nin||1,1,2),nout=kind==='in'?0:clamp(a.nout||1,1,2),nl=nin+nout,wl=a.w||(nl===1?CPSTD.link.one:nl*3),isl=a.style==='F'?(a.iw||1.4):0;
+  return{kind,nin,nout,nl,wl,lw:wl/nl,isl,hw:(wl+isl)/2,tk:tan((a.ang||0)*PI/180)}}
+const cpTurns=a=>{const no=a.no||[],k=a.kind||'both';return{li:k!=='out'&&no.indexOf('li')<0,ri:k!=='out'&&no.indexOf('ri')<0,lo:k!=='in'&&no.indexOf('lo')<0,ro:k!=='in'&&no.indexOf('ro')<0}};
+// Can a vehicle cross the street at an entrance (a right turn in or out)? Not where a nature strip, a raised median or a treatment that
+// blocks traffic stands between the two directions at that station (a gap left in a median lets it through).
+function cpCanCross(G,a){const R=G.roads[a.road];if(!R||!R.lanes)return true;const dir=a.side<0?1:-1,s=clamp(a.s,R.sA,R.sB),j=jNear(R,s),near=R.lanes.filter(l=>l.dir===dir&&l.use==='lane')[0],opp=near&&R.lanes.filter(l=>l.dir===-dir&&l.use==='lane').sort((p,q)=>abs(p.k-near.k)-abs(q.k-near.k))[0];
+  if(!opp)return false;const lo=min(opp.k,near.k),hi=max(opp.k,near.k);
+  return!R.m.strips.slice(lo+1,hi).some((q,z)=>{const k=lo+1+z;if(!actAt(R,k,j)||wAt(R,k,j)<=0.3)return false;if(USE[q.use].lvl)return true;const t=G.cellT&&G.cellT[R.id+'/'+q.id+'/'+floor(s/CELL)];if(fBlock(t)||fUp(t))return true;
+    return(G.D.surf||[]).some(u=>u.road===R.id&&u.strip===q.id&&u.layers.some(y=>y.k==='profile'&&y.profile==='raised'&&(y.h||0)>0)&&!(u.ex||[]).some(x=>x.to!=null?s>=x.at-0.5&&s<=x.to+0.5:abs(s-x.at)<3))})}
+/* A house driveway belongs to its house. cpHome: where the drive of the plot meets the street as the place was made, and which way it runs.
+   cpHomes: after the street is moved or bent the crossover is cut in the kerb opposite the house, wherever the kerb now is (true when one moved). */
+function cpHome(G,p){const R=G.roads[p.road],j=jNear(R,p.s),B=R.P[p.side<0?0:R.P.length-1][j],C=polyAt(R.al,R.cum,R.S[j],R.tg);return{h:[B[0],B[1]],hn:unit(sub(B,[C[0],C[1]]))}}
+function cpHomes(G){let ch=false;for(const p of(G.base&&G.base.prot)||[]){if(p.t!=='drive'||!p.h||p.off)continue;const R=G.roads[p.road];if(!R)continue;
+    const s=clamp(polyProj(R.al,R.cum,p.h).s,R.sA+3,R.sB-3);if(abs(s-p.s)>0.05){p.s=s;ch=true}}return ch}
+function cpAccFix(G,cp){for(const a of cp.acc||[]){let R=G.roads[a.road];
+    // a street that is no longer there under that name (rebuilt, joined to another): the entrance stays on the street that now passes
+    if(!R&&a.rp){const nr=cpNearRoad(G,a.rp);if(nr&&nr.dist<4){a.road=nr.road;a.s=nr.s;a.side=nr.side;R=G.roads[a.road]}}
+    if(!R){a.p=null;continue}
+    const s=clamp(a.s,R.sA,R.sB),j=jNear(R,s),kb=kerbs(R,s),tk=cpAccDim(a).tk,dout=a.side<0?R.D[0][j]:R.D[R.m.strips.length][j],dk=kb?(a.side<0?kb.dl:kb.dr):dout,Hf=abs(dout-dk);
+    const q=tk?ptAt(R,s+tk*Hf,dout):R.P[a.side<0?0:R.P.length-1][j],k0=ptAt(R,s,dk),ax=Hf>0.2?unit(sub(tk?q:ptAt(R,s,dout),k0)):null;
+    // the entrance crosses from the road boundary to the nearest point of the site; one set at an angle carries straight on to the site
+    let bp=null,bd=1e9;if(tk&&ax)for(let i=0;i<cp.site.length;i++){const x=segX(q,add(q,mul(ax,40)),cp.site[i],cp.site[(i+1)%cp.site.length]);if(x&&x[0]*40<bd){bd=x[0]*40;bp=add(q,mul(ax,bd))}}
+    if(!bp){bd=1e9;for(let i=0;i<cp.site.length;i++){const x=cpSegAt(q,cp.site[i],cp.site[(i+1)%cp.site.length]),dd=dist(q,x);if(dd<bd){bd=dd;bp=x}}}
+    a.rp=[f2(q[0]),f2(q[1])];a.p=bp.map(f2);const c=centroid(cp.site);a.q=add(bp,mul(unit(sub(c,bp)),2)).map(f2);a.gap=f2(bd);
+    const dir=tk&&ax?ax:bd>0.3?unit(sub(bp,q)):ax||unit(sub(c,bp));a.dir=[round(dir[0]*1e4)/1e4,round(dir[1]*1e4)/1e4]}}
+function cpDriveGeo(G,a){
+  const R=G.roads[a.road];if(!R||!a.p||!a.rp)return null;const s=clamp(a.s,R.sA,R.sB),kb=kerbs(R,s);if(!kb)return null;
+  const j=kb.j,r=R.m,ns=r.strips.length,sd=a.side,dk=sd<0?kb.dl:kb.dr,dout=sd<0?R.D[0][j]:R.D[ns][j],Hf=abs(dout-dk),st=a.style||'D',dm=cpAccDim(a),{hw,wl,isl,tk,lw}=dm;
+  let y0=null,y1=null;for(let q=sd<0?kb.a-1:kb.b;q>=0&&q<ns;q-=-sd){if(r.strips[q].use==='walk'){const d0=abs(R.D[q][j]-dk),d1=abs(R.D[q+1][j]-dk);y0=min(d0,d1);y1=max(d0,d1);break}}
+  // a bike lane along this kerb: it runs on through the opening, and vehicles turning in and out cross it
+  let bk=null;for(let q=sd<0?kb.a:kb.b-1,n=0;n<3&&q>=0&&q<ns;q+=-sd,n++){const u=r.strips[q].use;if(u==='bike'&&wAt(R,q,j)>0.5){bk=[abs(R.D[q][j]-dk),abs(R.D[q+1][j]-dk)].sort((p,q)=>p-q);break}if(u==='lane'||u==='bus')break}
+  const rad=clamp(a.r||2.4,0.4,max(0.4,min(6,Hf-0.1))),g=sub(a.p,a.rp),gl=hypot(g[0],g[1]),sec=sqrt(1+tk*tk),dir=a.dir||(gl>0.01?mul(g,1/gl):[0,0]),gd=gl/sec,H=Hf+gd;
+  const M=(x,y)=>y<=Hf?ptAt(R,s+x+tk*y,dk+sd*y):add(ptAt(R,s+x+tk*Hf,dk+sd*Hf),mul(dir,(y-Hf)*sec));
+  // lanes: entering vehicles keep to the left of the throat (the side they reach first), leaving ones to the other side of the island or centre line
+  const ex=-sd,lanes=[];if(dm.kind!=='both')for(let i=0;i<dm.nl;i++)lanes.push({dir:dm.kind,x:(i+0.5-dm.nl/2)*lw,i});
+  else{for(let i=0;i<dm.nin;i++)lanes.push({dir:'in',x:-ex*(isl/2+lw*(i+0.5)),i});for(let i=0;i<dm.nout;i++)lanes.push({dir:'out',x:ex*(isl/2+lw*(i+0.5)),i})}
+  // the island of a divided entrance: a nose in the nature strip where it is deep enough, a gap at the walking route, then the island proper into the site
+  const il=st==='F'?(a.il!=null?a.il:2.6):0,isles=[];if(st==='F'){const n0=max(0.7,rad*0.35),n1=(y0!=null?y0:Hf)-0.3,m0=(y1!=null?y1:Hf)+0.3,m1=H+il;if(n1-n0>=isl)isles.push({u0:n0,u1:n1,nose:1});isles.push({u0:m0,u1:max(m1,m0+isl),short:m1-m0<isl+0.2?1:0})}
+  const cap=(u0,u1,w)=>{const o=[],h=w/2;for(let i=0;i<=8;i++){const t=PI+i/8*PI;o.push(M(h*cos(t),u0+h+h*sin(t)))}for(let i=0;i<=8;i++){const t=i/8*PI;o.push(M(h*cos(t),u1-h+h*sin(t)))}return o};
+  for(const i of isles)i.poly=cap(i.u0,i.u1,isl);
+  // where a leaving car holds: before the footpath (or the raised crossing); the opening along the kerb, returns included
+  const yh=y1!=null?min(H+0.15,y1+(st==='E'?0.75:0.3)):min(H,0.6),e=hw+rad,s0=min(s-e,s+tk*Hf-hw),s1=max(s+e,s+tk*Hf+hw);
+  return{R,s,sd,dk,Hf,y0,y1,bk,hw,wl,lw,isl,il,rad,gl,gd,H,M,st,one:dm.kind!=='both',ex,dm,tk,lanes,isles,cap,yh,s0,s1,outline:[M(-e,0),M(-hw,rad),M(-hw,H),M(hw,H),M(hw,rad),M(e,0)]}}
+// every opening in the kerbs of the place: house driveways and car park entrances, as stretches of a side of a street. The street
+// reserves them before it is given parking bays, trees or anything else that stands at the kerb.
+function cpOpenings(G,D){const out=[];
+  for(const p of(G.base&&G.base.prot)||[]){if(p.t==='tree'||p.off)continue;const R=G.roads[p.road];if(!R)continue;const e=(p.t==='drive'?1.45:p.t==='emerg'?3:2.2)+(p.t==='drive'?0.95:0);out.push({road:p.road,side:p.side,s:p.s,s0:p.s-e,s1:p.s+e,t:p.t,prot:p})}
+  for(const cp of D.parks||[])for(const a of cp.acc||[]){const q=cpDriveGeo(G,a);if(q)out.push({road:a.road,side:a.side,s:q.s,s0:q.s0,s1:q.s1,t:'cp',cp:cp.id,acc:a.id,q})}
+  return out}
+const cpOpenPoly=(G,o)=>{if(o.q)return o.q.outline;const R=G.roads[o.road],kb=kerbs(R,o.s);if(!kb)return[];const dk=o.side<0?kb.dl:kb.dr,dout=o.side<0?R.D[0][kb.j]:R.D[R.m.strips.length][kb.j];return[ptAt(R,o.s0,dk),ptAt(R,o.s1,dk),ptAt(R,o.s1,dout),ptAt(R,o.s0,dout)]};
+const cpRing=(c,r)=>{const o=[];for(let i=0;i<14;i++)o.push([c[0]+r*cos(i/14*2*PI),c[1]+r*sin(i/14*2*PI)]);return o};
+// what stops an entrance being built as asked: each finding has the reason and the geometry in conflict (the opening itself first)
+function cpDriveCheck(G,D,cp,a,opt){
+  const q=cpDriveGeo(G,a),out=[];if(!q)return out;const R=q.R,dm=q.dm,put=(k,t,geo,x)=>out.push(Object.assign({k,t,geo:[q.outline].concat(geo||[]),p:q.M(0,q.Hf*0.5),acc:a.id},x||{}));
+  if(q.lw<CPLANE-0.01)put('lane','Each lane of an entrance needs '+CPLANE+' m: '+dm.nl+(dm.nl===1?' lane needs ':' lanes need ')+(dm.nl*CPLANE).toFixed(1)+' m and this one is '+q.wl.toFixed(1)+' m wide');
+  if(q.s1-q.s0>R.sB-R.sA)put('end','The street is too short for this entrance: the opening is '+(q.s1-q.s0).toFixed(1)+' m and the kerb between the corners is '+(R.sB-R.sA).toFixed(1)+' m');
+  else if(q.s0<R.sA-0.05||q.s1>R.sB+0.05){const at=q.s0<R.sA-0.05?R.sA:R.sB,kb=kerbs(R,at),d0=kb?(a.side<0?kb.dl:kb.dr):0;put('end','The opening runs into the corner at the end of the street: move it '+(q.s0<R.sA-0.05?R.sA-q.s0:q.s1-R.sB).toFixed(1)+' m along',[[ptAt(R,at,d0),ptAt(R,at,d0+a.side*q.Hf)]])}
+  for(const o of opt&&opt.open||cpOpenings(G,D)){if(o.acc===a.id||o.road!==a.road||o.side!==a.side||o.s1<q.s0-0.5||o.s0>q.s1+0.5)continue;if(opt&&opt.skip&&opt.skip(o))continue;
+    put('near','It overlaps the '+(o.t==='cp'?'entrance':o.t==='drive'?'driveway':'access')+' beside it: they need '+(min(o.s1,q.s1)-max(o.s0,q.s0)+0.5).toFixed(1)+' m more between them',[cpOpenPoly(G,o)])}
+  if(q.st==='F'){const isle=q.isles[q.isles.length-1];
+    if(q.H<3.6)put('depth','A divided entrance needs 3.6 m between the kerb and the car park for its island: there is '+q.H.toFixed(1)+' m here',[isle.poly]);
+    else if(isle.short)put('depth','The island needs '+(q.isl+0.2).toFixed(1)+' m beyond the footpath and has '+max(0,q.H+q.il-(q.y1!=null?q.y1:q.Hf)-0.3).toFixed(1)+' m: lengthen it or narrow it',[isle.poly]);
+    // the island ends before the aisle the entrance joins
+    const sg=(cp.segs||[]).find(x=>x.k==='entry'&&x.acc===a.id);if(sg){let aw=0,ap=null,bd=1.5;for(const o of cp.segs){if(o.k==='entry')continue;const dd=cpSegDist(sg.b,o.a,o.b);if(dd<bd){bd=dd;aw=o.w;ap=o}}
+      const room=dist(sg.a,sg.b)-aw/2;if(ap&&q.il>room+0.05){const t=unit(sub(ap.b,ap.a)),nn=[-t[1]*ap.w/2,t[0]*ap.w/2];put('aisle','The island runs '+q.il.toFixed(1)+' m into the car park and the aisle is '+max(0,room).toFixed(1)+' m in: it would stand in the aisle',[isle.poly,[add(ap.a,nn),add(ap.b,nn),sub(ap.b,nn),sub(ap.a,nn)]],{room})}}}
+  {const T=cpTurns(a);if(R.lanes&&((dm.kind!=='in'&&!T.lo)||(dm.kind!=='out'&&!T.li))&&!cpCanCross(G,a))put('turn','A median stops vehicles crossing the street here, so the left turn '+(dm.kind!=='in'&&!T.lo?'out':'in')+' is the only one there is: allow it')}
+  if(a.r&&a.r>max(0.4,q.Hf-0.1)+0.01)put('rad','Kerb returns of '+a.r.toFixed(1)+' m need that much ground behind the kerb: there is '+q.Hf.toFixed(1)+' m');
+  // what the player or the place has put where the opening would be
+  const big=[q.M(-q.hw-q.rad-0.3,-0.2),q.M(-q.hw-0.3,q.H),q.M(q.hw+0.3,q.H),q.M(q.hw+q.rad+0.3,-0.2)];
+  for(const o of D.objs||[])if(inPoly([o.x,o.y],big))put('obj','A '+((OBJ[o.t]&&OBJ[o.t].n)||'placed object').toLowerCase()+' stands in the opening: move it, or the entrance',[cpRing([o.x,o.y],((OBJ[o.t]&&OBJ[o.t].r)||0.6)+0.3)]);
+  for(const p of(G.base&&G.base.prot)||[])if(p.t==='tree'&&p.road===a.road&&p.side===a.side&&p.s>q.s0-1.5&&p.s<q.s1+1.5)put('tree','A protected tree stands in the opening',[cpRing(ptAt(R,p.s,p.d),2.4)]);
+  return out}
 function cpApply(D,cp,sol){cp.rows=sol.rows;cp.segs=sol.segs;cp.meds=sol.meds;cp.short=sol.short;cp.notes=sol.notes;cp.ang=sol.v.ang;cp.th=f2(sol.v.th)}
 function cpGenerate(D,G,cp,mode){
   cpAccFix(G,cp);const keep=mode==='reset'?[]:cpGeo(cp).bays.filter(b=>mode==='regen'||mode==='next'?b.it.st==='lock':b.it.st!=='auto').map(b=>({c:b.c,t:b.it.t,w:b.it.w,st:b.it.st,q:b.it.q,tag:b.it.tag}));
@@ -2949,7 +3034,12 @@ K.parkAdd=(D,G,a)=>{const P=(a.site||[]).map(p=>[f2(p[0]),f2(p[1])]);if(P.length
   const acc=a.acc&&a.acc.length?a.acc:[null];for(const x of acc){const nr=x&&x.road?x:cpNearRoad(G,x&&x.p?x.p:centroid(P));if(!nr)return K.err('No road to connect to');if(!(x&&x.road)&&cpNearRoad(G,centroid(P)).dist>80)return K.err('Too far from a road to connect an entrance');
     // the entrance stands where the site comes nearest the road
     let best=nr;if(!(x&&x.road)){let bd=1e9;for(let i=0;i<P.length;i++)for(const t of[0.5,0.25,0.75]){const m=mix(P[i],P[(i+1)%P.length],t),q=cpNearRoad(G,m);if(q&&q.dist<bd-0.05){bd=q.dist;best=q}}}
-    cp.acc.push({id:K.id(D,'ca'),road:best.road,s:best.s,side:best.side,kind:(x&&x.kind)||'both',gate:x&&x.gate?1:0})}
+    const na={id:K.id(D,'ca'),road:best.road,s:best.s,side:best.side,kind:(x&&x.kind)||'both',gate:x&&x.gate?1:0};cp.acc.push(na);
+    // placed automatically, it keeps clear of the corners, the driveways that stay and anything standing at the kerb: it slides along its frontage until it does
+    if(!(x&&x.road)){const R=G.roads[na.road],e=cpAccDim(na).hw+2.4;na.s=cpAccSlide(R,na.s,e);cpAccFix(G,cp);const g0=na.gap,s00=na.s;
+      const gone=o=>{if(!o.prot)return false;const Ro=G.roads[o.road],jo=jNear(Ro,o.s),b=o.side<0?Ro.P[0][jo]:Ro.P[Ro.P.length-1][jo];return inPoly(b,P)||P.some((p,i)=>cpSegDist(b,p,P[(i+1)%P.length])<2.5)};      // (a house the site replaces takes its driveway with it)
+      const bad=()=>{cpAccFix(G,cp);return na.gap>g0+1.5||cpDriveCheck(G,D,cp,na,{skip:gone}).some(f=>f.k==='near'||f.k==='end'||f.k==='tree'||f.k==='obj')};
+      if(bad()){let found=false;for(let d=2;d<=30&&!found;d+=2)for(const sg of[1,-1]){na.s=cpAccSlide(R,s00+sg*d,e);if(abs(na.s-(s00+sg*d))<0.01&&!bad()){found=true;break}}if(!found)na.s=s00}}}
   D.parks.push(cp);const o=cpGenerate(D,G,cp,'reset');if(o.err)return o;return o};
 K.parkSet=(D,G,a)=>{const cp=cpOf(D,a.id);if(!cp)return K.err('No car park there');
   if(a.cfg){if(a.cfg.n)Object.assign(cp.cfg.n,a.cfg.n);for(const k of['angle','flow','pri','req'])if(a.cfg[k]!=null)cp.cfg[k]=a.cfg[k];for(const k in cp.cfg.n)cp.cfg.n[k]=clamp(round(cp.cfg.n[k])||0,0,999)}
@@ -2999,27 +3089,46 @@ K.parkAisle=(D,G,a)=>{const cp=cpOf(D,a.id),s=cp&&cp.segs.find(q=>q.id===a.seg);
   if(a.move){const t=unit(sub(s.b,s.a)),nn=[-t[1],t[0]],d=dot(a.move,nn),mv=mul(nn,d);s.a=add(s.a,mv).map(f2);s.b=add(s.b,mv).map(f2);for(const r of cp.rows)if(r.aisle===s.id)r.o=add(r.o,mv).map(f2)}
   if(a.x){s.x=s.x||[];s.x.push({t:a.x.t==='hump'?'hump':'zebra',u:clamp(a.x.u,0.05,0.95)})}if(a.unx!=null&&s.x)s.x.splice(a.unx,1);
   s.st='manual';return{}};
-// accesses: a: {id, add:{p} | remove:accId | set:{acc, kind, gate}}
-K.parkAccess=(D,G,a)=>{const cp=cpOf(D,a.id);if(!cp)return K.err('No car park there');
-  if(a.add){const nr=a.add.road?a.add:cpNearRoad(G,a.add.p);if(!nr||(!a.add.road&&nr.dist>30))return K.err('Tap beside a road: an entrance joins the street');if(cp.acc.some(x=>x.road===nr.road&&abs(x.s-nr.s)<8&&x.side===nr.side))return K.err('There is already an entrance there');cp.acc.push({id:K.id(D,'ca'),road:nr.road,s:nr.s,side:nr.side,kind:a.add.kind||'both',gate:a.add.gate?1:0})}
-  if(a.remove){if(cp.acc.length<2)return K.err('A car park keeps at least one entrance');cp.acc=cp.acc.filter(x=>x.id!==a.remove)}
-  if(a.set){const x=cp.acc.find(q=>q.id===a.set.acc);if(!x)return K.err('No entrance there');if(a.set.kind){if(['in','out','both'].indexOf(a.set.kind)<0)return K.err('In, out, or both');const others=cp.acc.filter(q=>q!==x);if(a.set.kind==='in'&&!others.some(q=>q.kind!=='in'))return K.err('Vehicles need a way out: keep an exit');if(a.set.kind==='out'&&!others.some(q=>q.kind!=='out'))return K.err('Vehicles need a way in: keep an entrance');x.kind=a.set.kind}if(a.set.style){if(!CPDRV[a.set.style])return K.err('Recessed, raised or divided');
-      if(a.set.style==='F'){const R=G.roads[x.road],kb=R&&kerbs(R,clamp(x.s,R.sA,R.sB)),H=kb?abs((x.side<0?R.D[0][kb.j]:R.D[R.m.strips.length][kb.j])-(x.side<0?kb.dl:kb.dr))+(x.gap||0):0;if(H<3.6)return K.err('A divided entrance needs 3.6 m between the kerb and the car park for its island: there is '+H.toFixed(1)+' m here');if(x.kind&&x.kind!=='both')return K.err('A divided entrance carries both ways: make this entrance entry and exit first')}
-      if(a.set.style==='D')delete x.style;else x.style=a.set.style}
-    if('w'in a.set){if(a.set.w==null)delete x.w;else{if(!(a.set.w>=3&&a.set.w<=9))return K.err('An entrance is between 3 and 9 m wide');x.w=f2(a.set.w)}}
-    if('r'in a.set){if(a.set.r==null)delete x.r;else{if(!(a.set.r>=0.4&&a.set.r<=6))return K.err('Kerb returns are between 0.4 and 6 m');x.r=f2(a.set.r)}}
-    for(const k of['iw','il'])if(k in a.set){if(a.set[k]==null)delete x[k];else{const lo=k==='iw'?1:0.6,hi=k==='iw'?3:8;if(!(a.set[k]>=lo&&a.set[k]<=hi))return K.err('The island is '+lo+' to '+hi+' m '+(k==='iw'?'wide':'long past the footpath'));x[k]=f2(a.set[k])}}
-    if('plant'in a.set){if(a.set.plant)delete x.plant;else x.plant=0}
-    if(a.set.mat){if(!CPBRICK[a.set.mat])return K.err('No such paving');if(a.set.mat==='brick')delete x.mat;else x.mat=a.set.mat}
-    if('gate'in a.set){x.gate=a.set.gate?1:0;delete x.auto}if(a.set.at){const R=G.roads[a.set.at.road];if(!R)return K.err('No street there');x.road=R.id;x.side=a.set.at.side;x.s=f2(clamp(a.set.at.s,R.sA+3,R.sB-3))}}
-  return cpGenerate(D,G,cp,'reflow')};
+// an opening keeps clear of the corners at the ends of its street: it slides along to the nearest station that does
+const cpAccSlide=(R,s,e)=>R.sB-R.sA<2*e?f2((R.sA+R.sB)/2):f2(clamp(s,R.sA+e,R.sB-e));
+// accesses: a: {id, add:{p} | remove:accId | set:{acc, kind, style, w, r, ang, nin, nout, no:[turns not allowed], xing, iw, il, plant, mat, gate, at}}
+// What would not fit is refused with the reason and the geometry in conflict (conf); the entrance is never altered to make it fit.
+// (a change that is refused leaves the car park exactly as it was: the entrance keeps its type, its place and its island)
+K.parkAccess=(D,G,a)=>{const cp=cpOf(D,a.id),was=cp&&JSON.stringify(cp),o=cpAccessOp(D,G,a);if(o&&o.err&&cp){for(const k in cp)delete cp[k];Object.assign(cp,JSON.parse(was))}return o};
+const cpAccessOp=(D,G,a)=>{const cp=cpOf(D,a.id);if(!cp)return K.err('No car park there');let x=null,geo=0;const ext=q=>cpAccDim(q).hw+clamp(q.r||2.4,0.4,6);
+  if(a.add){const nr=a.add.road?a.add:cpNearRoad(G,a.add.p);if(!nr||(!a.add.road&&nr.dist>30))return K.err('Tap beside a road: an entrance joins the street');
+    x={id:K.id(D,'ca'),road:nr.road,s:nr.s,side:nr.side,kind:a.add.kind||'both',gate:a.add.gate?1:0};if(a.add.style&&a.add.style!=='D'&&CPDRV[a.add.style])x.style=a.add.style;x.s=cpAccSlide(G.roads[x.road],x.s,ext(x));cp.acc.push(x);geo=1}
+  if(a.remove){if(cp.acc.length<2)return K.err('A car park keeps at least one entrance');cp.acc=cp.acc.filter(q=>q.id!==a.remove)}
+  if(a.set){const st=a.set;x=cp.acc.find(q=>q.id===st.acc);if(!x)return K.err('No entrance there');
+    if(st.kind){if(['in','out','both'].indexOf(st.kind)<0)return K.err('In, out, or both');if(st.kind!=='both'&&x.style==='F'&&st.style!=='D'&&st.style!=='E')return K.err('A divided entrance carries both ways: choose another treatment before making it one way');const others=cp.acc.filter(q=>q!==x);if(st.kind==='in'&&!others.some(q=>q.kind!=='in'))return K.err('Vehicles need a way out: keep an exit');if(st.kind==='out'&&!others.some(q=>q.kind!=='out'))return K.err('Vehicles need a way in: keep an entrance');
+      x.kind=st.kind;geo=1}
+    if(st.style){if(!CPDRV[st.style])return K.err('Recessed, raised or divided');if(st.style==='F'&&x.kind&&x.kind!=='both')return K.err('A divided entrance carries both ways: make this entrance entry and exit first');
+      if(st.style==='D')delete x.style;else x.style=st.style;geo=1}
+    if('w'in st){if(st.w==null)delete x.w;else{if(!(st.w>=CPLANE&&st.w<=12))return K.err('An entrance is between '+CPLANE+' and 12 m wide');x.w=f2(st.w)}geo=1}
+    if('r'in st){if(st.r==null)delete x.r;else{if(!(st.r>=0.4&&st.r<=6))return K.err('Kerb returns are between 0.4 and 6 m');x.r=f2(st.r)}geo=1}
+    if('ang'in st){if(!st.ang)delete x.ang;else{if(!(abs(st.ang)<=30))return K.err('An entrance leans at most 30° from square to the kerb');x.ang=round(st.ang)}geo=1}
+    for(const k of['nin','nout'])if(k in st){if(x.kind===(k==='nin'?'out':'in'))return K.err(k==='nin'?'This is an exit: it has no lanes in':'This is an entry: it has no lanes out');if(!(st[k]===1||st[k]===2))return K.err('One or two lanes each way');if(st[k]===1)delete x[k];else x[k]=2;delete x.w;geo=1}      // (the width follows the lanes: 3 m each)
+    if('no'in st){const no=(st.no||[]).filter((k,i,q)=>CPTURN[k]&&q.indexOf(k)===i).sort();if(no.length)x.no=no;else delete x.no;geo=1}
+    if('xing'in st){if(st.xing==='zebra')x.xing='zebra';else delete x.xing}
+    for(const k of['iw','il'])if(k in st){if(st[k]==null)delete x[k];else{const lo=k==='iw'?1:0.6,hi=k==='iw'?3:8;if(!(st[k]>=lo&&st[k]<=hi))return K.err('The island is '+lo+' to '+hi+' m '+(k==='iw'?'wide':'long past the footpath'));x[k]=f2(st[k])}geo=1}
+    if('plant'in st){if(st.plant)delete x.plant;else x.plant=0}
+    if(st.mat){if(!CPBRICK[st.mat])return K.err('No such paving');if(st.mat==='brick')delete x.mat;else x.mat=st.mat}
+    if('gate'in st){x.gate=st.gate?1:0;delete x.auto}
+    if(st.at){const R=G.roads[st.at.road];if(!R)return K.err('No street there');x.road=R.id;x.side=st.at.side;x.s=cpAccSlide(R,st.at.s,ext(x));geo=1}}
+  const o=cpGenerate(D,G,cp,'reflow');if(o.err)return o;
+  if(x&&geo){const T=cpTurns(x);if(x.kind!=='out'&&!T.li&&!T.ri)return K.err('Vehicles need a way in: keep a turn in');if(x.kind!=='in'&&!T.lo&&!T.ro)return K.err('Vehicles need a way out: keep a turn out');
+    let P=cpDriveCheck(G,D,cp,x);
+    // a new island takes the length the throat has, when the usual 2.6 m would reach the aisle
+    if(P.length===1&&P[0].k==='aisle'&&a.set&&a.set.style==='F'&&x.il==null&&P[0].room>=0.6){x.il=floor(P[0].room*5)/5;P=cpDriveCheck(G,D,cp,x)}
+    if(P.length)return{err:P[0].t,conf:P[0].geo}}
+  return o};
 Object.assign(K.ops,{parkAdd:K.parkAdd,parkSet:K.parkSet,parkGen:K.parkGen,parkRemove:K.parkRemove,parkItem:K.parkItem,parkRow:K.parkRow,parkAisle:K.parkAisle,parkAccess:K.parkAccess});
 // solved geometry for every car park of a built design
-function parksGeo(G){G.parks={};for(const cp of G.D.parks||[]){cpAccFix(G,cp);const g=cpGeo(cp);g.graph=cpGraph(g);g.stats=cpStats(g);G.parks[cp.id]=g}}
+function parksGeo(G){G.parks={};for(const cp of G.D.parks||[])cpAccFix(G,cp);G.open=cpOpenings(G,G.D);for(const cp of G.D.parks||[]){const g=cpGeo(cp);g.graph=cpGraph(g);g.stats=cpStats(g);g.conf=[];for(const a of cp.acc||[])for(const f of cpDriveCheck(G,G.D,cp,a,{open:G.open}))g.conf.push(f);G.parks[cp.id]=g}}
 // the entrances as the network sees them: property accesses on the kerbside lane, with the trips the car park makes
 // (each bay turns over about twice an hour: a short-stay car park)
 function cpPorts(G){const out=[];for(const cp of G.D.parks||[]){const n=cp.rows.reduce((s,r)=>s+r.items.filter(it=>CPT[it.t].car).length,0),ins=cp.acc.filter(a=>a.kind!=='out').length||1,outs=cp.acc.filter(a=>a.kind!=='in').length||1;
-    for(const a of cp.acc)if(a.p)out.push({t:'cp',road:a.road,s:a.s,side:a.side,gate:a.gate?1:0,cp:cp.id,acc:a.id,kind:a.kind||'both',raised:a.style==='E'?1:0,rate:a.kind==='out'?0:n*2/ins,out:a.kind==='in'?0:n*2/outs})}return out}
+    for(const a of cp.acc)if(a.p){const dm=cpAccDim(a);out.push({t:'cp',road:a.road,s:a.s,side:a.side,gate:a.gate?1:0,cp:cp.id,acc:a.id,kind:a.kind||'both',raised:a.style==='E'?1:0,yd:a.style==='E'?5.5:a.xing==='zebra'?4.5:3,turns:cpTurns(a),nin:dm.nin,nout:dm.nout,rate:a.kind==='out'?0:n*2/ins,out:a.kind==='in'?0:n*2/outs})}}return out}
 /* ---------- Junction: movement graph ----------
    Lane strips become path segments wherever they are wide enough and not under a raised treatment.
    Lane births, drops and blocked sections create diverge, merge and shared-passage links automatically,
@@ -3479,7 +3588,14 @@ function netPorts(G,net){
       {const opp=R.lanes.filter(l=>l.dir===-dir&&l.use==='lane').sort((a,b)=>abs(a.k-L.k)-abs(b.k-L.k))[0];
         if(opp&&!R.m.strips.slice(min(opp.k,L.k)+1,max(opp.k,L.k)).some((q,z)=>USE[q.use].lvl&&actAt(R,min(opp.k,L.k)+1+z,jx)&&wAt(R,min(opp.k,L.k)+1+z,jx)>0.3))
           for(const q2 of opp.runs)for(const s2 of q2.parts){const t2=s2.st;if(!t2||ps<min(t2[0],t2[t2.length-1])||ps>max(t2[0],t2[t2.length-1]))continue;let b2=0;t2.forEach((v,k)=>{if(abs(v-ps)<abs(t2[b2]-ps))b2=k});if(s2.cum[b2]>10)alts.push({seg:s2,pos:s2.cum[b2],opp:1})}}
-      net.props.push({i,key,seg:sg,pos,alts,cp:p.cp,acc:p.acc,kind:p.kind,out:p.out,raised:p.raised,gate:!p.cp&&G.D.gate&&G.D.gate[i]!=null?!!G.D.gate[i]:!!p.gate,park:p.park,rate:p.rate||0,bd,nn,inp:add(bd,mul(nn,p.gate?9:6))})}
+      net.props.push({i,key,seg:sg,pos,alts,cp:p.cp,acc:p.acc,kind:p.kind,out:p.out,raised:p.raised,gate:!p.cp&&G.D.gate&&G.D.gate[i]!=null?!!G.D.gate[i]:!!p.gate,park:p.park,rate:p.rate||0,bd,nn,inp:add(bd,mul(nn,p.gate?9:6))})
+      // a house whose street has moved away keeps its car on its own drive, reached from the new kerb
+      if(p.h&&dist(p.h,bd)>0.25){const q=net.props[net.props.length-1];q.h=p.h;q.hn=p.hn;q.inp=add(p.h,mul(p.hn,6))}}
+      // a car park entrance: the turns it allows, its lanes, how far off walkers are given way to, the bike lane along its kerb that
+      // every turning vehicle crosses, and (for a right turn out, where no median stands between) the far lanes and the other way out
+      if(p.cp){const q=net.props[net.props.length-1],T=p.turns;Object.assign(q,{turns:T,nin:p.nin,nout:p.nout,yd:p.yd,bk:[],ro:[]});const xr=cpCanCross(G,p);for(const x of q.alts)if(x.opp?!T.ri||!xr:!T.li)x.no=1;
+        for(const L2 of R.lanes)if(L2.use==='bike'&&(p.side<0?L2.k<L.k:L2.k>L.k))for(const q2 of L2.runs)for(const s2 of q2.parts)if(cover(s2,ps)){let b2=0;s2.st.forEach((v,k)=>{if(abs(v-ps)<abs(s2.st[b2]-ps))b2=k});q.bk.push({seg:s2,pos:s2.cum[b2]})}
+        if(T.ro&&xr){q.ro=q.alts.filter(x=>x.opp).map(x=>({seg:x.seg,pos:x.pos}));q.to2=(dir>0?R.m.a:R.m.b).p||null}}
   });
   // an open place with no fixed streets: every End node is a way in and out, and traffic runs between them in proportion to their lanes
   net.auto=null;if(G.base.auto){const ports=[];for(const JN of G.jl){if(JN.arms.length!==1||JN.rb)continue;const Ar=JN.arms[0],id='N'+JN.id,gin=Ar.out.filter(s=>s.lane.use==='lane'),gout=Ar.in.filter(s=>s.lane.use==='lane');if(!gin.length&&!gout.length)continue;
@@ -3772,6 +3888,14 @@ class Sim{
     if(net.auto){const old=this.dem.filter(d=>d.aud);this.dem=this.dem.filter(d=>!d.aud);net.auto.forEach((q,i)=>{const d=old.find(x=>x.key===q.key)||{i:5000+hash(q.key)%90000,bl:0,q:[],next:0,r:rng(((this.seed||11)*2654435761+(hash(q.key)%9973+3)*40503)>>>0),aud:1,key:q.key};Object.assign(d,q);this.dem.push(d)})}
     for(const d of this.dem)if(d.pp)d.to=net.pto[d.from]||d.to;
     const old=this.props||[];this.props=net.props.map(q=>{const o=old.find(x=>x.i===q.i)||{due:0,busy:-9,t0:-9,cars:q.park==null&&!q.gate?1:0};o.v=null;return Object.assign(o,q)});this.fx=this.fx||[];
+    // cars off the street whose property or entrance is no longer there (a lot built over, an entrance removed) go with it; a bay one of them was making for is free again
+    {const live=new Set(this.props),accs=new Set();for(const id in G.parks||{})for(const x of G.parks[id].cp.acc||[])accs.add(x.id);
+      this.fx=this.fx.filter(f=>!(f.q&&!live.has(f.q))&&!(f.cp&&!accs.has(f.acc)));for(const q of this.props)if(q.xq)q.xq=q.xq.filter(e=>!e.fx||this.fx.includes(e.fx)||e.ready===false&&!e.fx);
+      const bound=new Set(this.fx.map(f=>f.bid).filter(x=>x));for(const id in this.cpo)for(const b in this.cpo[id])if(this.cpo[id][b]===-1&&!bound.has(b))this.cpo[id][b]=0}
+    // car park entrances: their geometry is read afresh; a right turn out leaves by the far end of the street, or by the nearest way out the far lanes reach
+    for(const q of this.props)if(q.cp){q.dg=q.wz=q.d2=null;if(q.ro.length){const rc=to=>{const rt=net.rt.car[to];let b=null;if(rt)for(const x of q.ro){const c=rt.cost.get(x.seg);if(c!=null&&(b==null||c<b))b=c}return b};
+        if(q.to2==null||rc(q.to2)==null){let best=null,bc=1e18;for(const r of G.D.roads)for(const e of[r.a,r.b])if(e.p&&e.p!==net.pto[q.key]){const c=rc(e.p);if(c!=null&&c<bc){bc=c;best=e.p}}q.to2=best}
+        q.ro=q.to2==null?[]:q.ro.filter(x=>net.rt.car[q.to2].cost.get(x.seg)!=null)}}
     if(!this.occ)this.occ=(this.base.parks||[]).map(p=>p.bays.map(()=>this.rnd()<0.45?1+floor(this.rnd()*CARCOL.length):0));
     for(const v of this.veh){
       const s=v.seg;let ns=null,pos=0;
@@ -3924,38 +4048,91 @@ class Sim{
     for(const q of this.props){
       if(q.rate&&(q.r||(q.r=rng(((this.seed)*374761393+(q.i+1)*668265263)>>>0)))()<q.rate*m/3600*dt)q.due=min(3,q.due+1);
       if(!q.v&&q.due>0){const ok=v=>v.type==='car'&&!v.prop&&!v.d.pp;
-        for(const a of q.alts){let c=a.seg.veh.find(v=>ok(v)&&v.pos<a.pos-8&&v.pos>a.pos-45);
+        for(const a of q.alts){if(a.no)continue;let c=a.seg.veh.find(v=>ok(v)&&v.pos<a.pos-8&&v.pos>a.pos-45);      // (a.no: a turn in this entrance does not allow)
           if(!c)for(const ps of a.seg.prev){c=ps.veh.find(v=>ok(v)&&v.next===a.seg&&ps.len-v.pos+a.pos>8&&ps.len-v.pos+a.pos<45);if(c)break}
           if(c){c.prop=q;q.v=c;q.at=a;q.due--;break}}}
       const v=q.v;if(!v)continue;
       if(this.veh.indexOf(v)<0){q.v=null;continue}
       v.hold=0;
-      {const a2=q.alts.find(x=>x.seg===v.seg);if(a2)q.at=a2}
+      {const a2=q.alts.find(x=>x.seg===v.seg);if(a2){if(a2.no){q.v=null;v.prop=null;continue}q.at=a2}}
       if(v.seg!==q.at.seg){if(v.next!==q.at.seg){q.v=null;v.prop=null}continue}
       const d=q.at.pos-v.pos;v.v=min(v.v,d>1.2?max(2.2,sqrt(3.2*(d-1.2))):0);
       if(d>1.2)continue;
       if(q.gate&&this.t<q.busy){v.hold=1;continue}
-      if(this.ped.some(p=>p.xy&&dist(p.xy,q.bd)<(q.raised?5.5:3))){v.hold=1;this.add('pedYield',1);continue}      // (a raised crossing is given way to from further off)                 // someone is walking across the driveway
-      if(q.at.opp){if(q.alts.some(x=>!x.opp&&x.seg.veh.some(w=>w.pos>x.pos-30&&w.pos<x.pos+6&&w.v>0.5))){v.hold=1;this.add('oppWait',1);continue}this.add('oppTurn',1)}
+      if(q.cp?this.cpWalker(q):this.ped.some(p=>p.xy&&dist(p.xy,q.bd)<3)){v.hold=1;this.add('pedYield',1);continue}      // someone is walking across the driveway
+      if(q.at.opp&&q.alts.some(x=>!x.opp&&x.seg.veh.some(w=>w.pos>x.pos-30&&w.pos<x.pos+6&&w.v>0.5))){v.hold=1;this.add('oppWait',1);continue}
+      if(q.cp&&this.cpRider(q)){v.hold=1;this.add('bikeYield',1);continue}                                             // a rider is coming along the bike lane it would cross
       // the car leaves the lane and drives the rest of its journey: across the footpath, through the gate, along the aisle, into a bay
-      let to=q.inp,done=()=>{q.cars=(q.cars||0)+1;q.ccol=v.col};
-      if(q.cp){const g=this.G.parks[q.cp],o=this.cpo[q.cp],r=this.rnd(),who=r<0.03?'acc':r<0.11?'ev':r<0.17?'par':null,dest=cpDest(this.G.D,g.cp),F=g.bays.filter(b=>o[b.id]===0&&(!CPT[b.it.t].who||CPT[b.it.t].who===who));
+      let to=q.inp,lane=0,done=()=>{q.cars=(q.cars||0)+1;q.ccol=v.col};
+      if(q.cp){
+        // the way in must be clear: while a car is still in the mouth of a lane (at the gate, or behind one parking in the aisle) the next waits in the street
+        lane=-1;for(let i=0;i<max(1,q.nin);i++)if(!this.fx.some(f=>f.cp===q.cp&&f.acc===q.acc&&f.inl===i&&!f.fin&&this.fxDist(f)<f.mouth)){lane=i;break}
+        if(lane<0){v.hold=1;this.add('entryWait',dt);continue}
+        const g=this.G.parks[q.cp],o=this.cpo[q.cp],r=this.rnd(),who=r<0.03?'acc':r<0.11?'ev':r<0.17?'par':null,dest=cpDest(this.G.D,g.cp),F=g.bays.filter(b=>o[b.id]===0&&(!CPT[b.it.t].who||CPT[b.it.t].who===who));
         // a driver takes a bay of their own kind when one is free, otherwise the free ordinary bay nearest where they are going
         const own=who?F.filter(b=>CPT[b.it.t].who===who):[],L=(own.length?own:F.filter(b=>!CPT[b.it.t].who)).sort((a,b)=>dist(a.c,dest)-dist(b.c,dest)),bay=L[0];
         if(!bay){this.add('parkFull',1);q.v=null;v.prop=null;continue}o[bay.id]=-1;to=bay;const ci=1+max(0,CARCOL.indexOf(v.col));done=()=>{if(this.cpo[q.cp]&&bay.id in this.cpo[q.cp])this.cpo[q.cp][bay.id]=ci;this.walk(g,bay,dest,false)}}
       else if(q.park!=null){const oc=this.occ[q.park],f=oc.indexOf(0);if(f<0){this.add('parkFull',1);q.v=null;v.prop=null;continue}oc[f]=-1;to=this.base.parks[q.park].bays[f];done=()=>{oc[f]=1+max(0,CARCOL.indexOf(v.col))}}
-      const lp=polyAt(v.seg.pts,v.seg.cum,v.pos);this.addFx(this.propPath(q,to,lp),v.col,q.gate?1.6:q.raised?0.9:0,2,done,null);
+      if(q.at.opp)this.add('oppTurn',1);
+      const lp=polyAt(v.seg.pts,v.seg.cum,v.pos);
+      // (at a gate each car stops 1.6 s; a raised crossing is taken slowly; turning into the bay takes a couple of seconds, with the aisle behind it held up)
+      if(q.cp){const P=this.cpPath(q,to,[lp[0],lp[1]],false,lane),hs=[];if(q.gate||q.raised)hs.push([P.gate,q.gate?1.6:0.9]);hs.push([P.bay,2.2]);this.addFx(P.pts,v.col,hs,done,null,{cp:q.cp,acc:q.acc,inl:lane,mouth:P.kd+6,bid:to.id})}
+      else{const P=this.propPath(q,to,lp);this.addFx(P,v.col,q.gate?[[dist(P[0],P[1])+dist(P[1],P[2]),1.6]]:[],done,null)}
       if(q.gate){q.t0=this.t;q.busy=this.t+4.2}
       this.add('propIn',1);this.arrive(v);q.v=null;
     }
+    // Inside a car park a car follows the one in front: it stands while another, not coming the other way, is in its path just ahead (one turning into
+    // a bay, the tail of the line for the way out). Its clock stops while it stands, so everything behind it is held up for as long.
+    {const F=this.fx.filter(f=>f.cp);if(F.length>1){
+      for(const f of F){f.d=this.fxDist(f);const a=polyAt(f.pts,f.cum,f.d),b=polyAt(f.pts,f.cum,f.d>0.3?max(0,f.d-1.5):min(f.L,1.5)),h=f.d>0.3?[a[0]-b[0],a[1]-b[1]]:[b[0]-a[0],b[1]-a[1]],hl=hypot(h[0],h[1])||1;f.hd=[h[0]/hl,h[1]/hl];f.po=f.po||0;f.xy0=a;f.xy=f.po?[a[0]-f.hd[1]*f.po,a[1]+f.hd[0]*f.po]:a}
+      // (a car backing out of its bay waits for anything standing or passing across the front of it, whichever way that is going)
+      const ahead=(f,u)=>{const a=polyAt(f.pts,f.cum,min(f.L,f.d+u));return f.po?[a[0]-f.hd[1]*f.po,a[1]+f.hd[0]*f.po]:a};
+      const blocks=(f,g)=>{const ob=f.ob&&f.d<5,wide=f.po>0.3||g.po>0.3;if(!ob&&!wide&&f.hd[0]*g.hd[0]+f.hd[1]*g.hd[1]<-0.35)return false;const r=ob?1.6:1.25;
+        // (the car in the way is as long as a car: its nose and tail count, except between two cars of one line, which stand a set distance apart)
+        for(const u of[2.5,3.4,4.2]){const a=ahead(f,u);if(hypot(a[0]-g.xy[0],a[1]-g.xy[1])<r)return true;if(!(f.q&&f.q===g.q))for(const e of[-1.3,1.3])if(hypot(a[0]-g.xy[0]-g.hd[0]*e,a[1]-g.xy[1]-g.hd[1]*e)<r)return true}return false};
+      // A line for a way out stands in its own lane of the aisle. A car that is not in that line (one arriving, one bound for another way
+      // out) waits behind it a few seconds, then pulls out and passes it on the other side of a two-way aisle, giving way to what comes.
+      const line=(f,g)=>g.fin&&g.q&&f.q!==g.q&&f.hd[0]*g.hd[0]+f.hd[1]*g.hd[1]>0.3,near=f=>{for(const g of F)if(g!==f&&g.cp===f.cp&&line(f,g)&&hypot(g.xy[0]-f.xy0[0],g.xy[1]-f.xy0[1])<7)return true;return false};
+      // (there is no pulling out on the drive of an entrance: its lanes, and the island of a divided one, are kept to)
+      const drive=f=>{let k='',bd=1e9;for(const sg of this.G.parks[f.cp].cp.segs){const dd=cpSegDist(f.xy0,sg.a,sg.b);if(dd<bd){bd=dd;k=sg.k}}return k==='entry'||(f.q&&f.L-f.d<9)};
+      for(const f of F){if(f.fin||this.t<f.t||!f.po)continue;if(drive(f)){f.po=max(0,f.po-dt*4);if(!f.po)f.pw=0;f.xy=[f.xy0[0]-f.hd[1]*f.po,f.xy0[1]+f.hd[0]*f.po]}else if(!near(f)){f.po=max(0,f.po-dt*1.6);if(!f.po)f.pw=0;f.xy=[f.xy0[0]-f.hd[1]*f.po,f.xy0[1]+f.hd[0]*f.po]}}
+      for(const f of F){f.bk=null;if(f.fin||this.t<f.t)continue;for(const g of F)if(g!==f&&g.cp===f.cp&&this.t>=g.t&&!(f.pw>=6&&line(f,g))&&blocks(f,g)&&!(f.id<g.id&&!g.fin&&blocks(g,f))){f.bk=g;break}
+        if(f.bk&&line(f,f.bk)){f.pw=(f.pw||0)+dt;if(f.pw>=6&&f.pv==null){let w=0,bd=1e9;for(const sg of this.G.parks[f.cp].cp.segs){const dd=cpSegDist(f.xy0,sg.a,sg.b);if(dd<bd){bd=dd;w=sg.way?0:sg.w}}f.pv=w>=5.4?min(2.7,w/2-0.5):0}}
+        else if(f.pw>=6&&!f.bk&&f.po<f.pv&&near(f)&&!drive(f))f.po=min(f.pv,f.po+dt*1.6)}
+      // A car held up stands while the line ahead of it does. A ring of cars each waiting for the next is broken after half a minute by
+      // letting one through; so, after a minute, is a wait behind a line that cannot move (the street it leads to is itself held up by
+      // cars waiting to turn in here), which would otherwise never end. Both are counted (cpForce).
+      for(const f of F){if(!f.bk){f.jam=0;continue}let g=f.bk,n=0;while(g.bk&&g!==f&&n++<80)g=g.bk;const lim=g===f||n>=80?30:60;
+        if((f.jam||0)<lim){f.t+=dt;f.jam=(f.jam||0)+dt;this.add('cpWait',dt)}else{this.add('cpForce',1);f.jam=lim-3}}}}
     for(const f of this.fx)if(!f.fin&&this.t-f.t>=f.dur){f.fin=1;if(f.done)f.done()}
     if(this.wfx&&this.wfx.length)this.wfx=this.wfx.filter(w=>(this.t-w.t)*1.3<w.L);
     if(this.fx.length)this.fx=this.fx.filter(f=>!f.fin||f.stay);
   }
-  // kerb, footpath crossing, gate, aisle, bay: the path a car follows inside a property
+  cpGeoOf(q){if(q.dg===undefined||q.dg===null){const g=this.G.parks[q.cp],a=g&&g.cp.acc.find(x=>x.id===q.acc);q.dg=(a&&cpDriveGeo(this.G,a))||0}return q.dg||null}
+  // is anyone walking across the entrance (the footpath through its throat, and a little either side: further off at a marked or raised crossing)
+  cpWalker(q){const dg=this.cpGeoOf(q);if(!dg||dg.y0==null)return this.ped.some(p=>p.xy&&dist(p.xy,q.bd)<(q.yd||3));
+    const m=(q.yd||3)-1.5,P=q.wz||(q.wz=[dg.M(-dg.hw-m,dg.y0-0.5),dg.M(dg.hw+m,dg.y0-0.5),dg.M(dg.hw+m,dg.y1+0.5),dg.M(-dg.hw-m,dg.y1+0.5)]);return this.ped.some(p=>p.xy&&inPoly(p.xy,P))}
+  // is a rider in the bike lane along the kerb within 16 m of the entrance, or just past its near edge
+  cpRider(q){return q.bk.some(b=>b.seg.veh.some(w=>w.pos>b.pos-16&&w.pos-w.len<b.pos+3)||b.seg.prev.some(ps=>ps.veh.some(w=>w.next===b.seg&&ps.len-w.pos+b.pos<16)))}
+  /* The way between the street and a bay of a car park. From the traffic lane it crosses the kerb in one of the entrance's own lanes: to the
+     left of the island or centre line going in, the other side coming out, so nothing drives over the island. Along two-way aisles it keeps
+     left; then it turns into the bay. Returned in the order driven in, with the distances to the site boundary (gate) and to the point of
+     the aisle in front of the bay (bay), and from the lane to the kerb (kd). k0 is the lane's point on the kerb line. */
+  cpPath(q,bay,lp,out,lane){
+    const g=this.G.parks[q.cp],a=g.cp.acc.find(x=>x.id===q.acc),dg=this.cpGeoOf(q),R=cpRoute(g,a.p,bay,out)||[a.p,bay.c,bay.c],nodes=R.slice(0,-2),tail=R.slice(-2);let thr=[q.bd,a.p],yh=0,ext=0,nthr=2;
+    if(dg){const Ls=dg.lanes.filter(l=>l.dir===(dg.one?dg.dm.kind:out?'out':'in')),l=Ls[min(lane||0,Ls.length-1)]||{x:0};ext=dg.st==='F'?dg.il+0.7:0;yh=dg.yh;
+      thr=[dg.M(l.x,0)];if(dg.Hf>0.5)thr.push(dg.M(l.x,dg.Hf));if(dg.H>dg.Hf+0.5)thr.push(dg.M(l.x,dg.H));nthr=thr.length;
+      // past the island a car is still in its own lane for a car length, so it rounds the nose without cutting across it
+      if(ext){const sg=g.cp.segs.find(x=>x.acc===a.id),run=sg?dist(sg.a,sg.b):0;thr.push(dg.M(l.x,dg.H+ext));if(run>ext+1.5){ext=min(ext+2.6,run-0.4);thr.push(dg.M(l.x,dg.H+ext))}}}
+    while(nodes.length>1&&dist(nodes[0],a.p)<ext+1)nodes.shift();
+    // two-way aisles are driven on the left; a one-way or narrow one down its middle
+    let off=1.35;for(let i=0;i+1<nodes.length;i++){const m=mix(nodes[i],nodes[i+1],0.5);let sg=null,bd=1e9;for(const s of g.cp.segs){if(s.k==='entry')continue;const dd=cpSegDist(m,s.a,s.b);if(dd<bd){bd=dd;sg=s}}if(sg&&(sg.way||sg.w<5))off=0}
+    const mid=off&&nodes.length>1?offsetLine(nodes,out?off:-off):nodes,pts=[lp].concat(thr,mid,tail),kd=dist(lp,thr[0]);let gate=kd,bd=0;
+    for(let i=1;i<nthr;i++)gate+=dist(thr[i-1],thr[i]);for(let i=1;i<pts.length-2;i++)bd+=dist(pts[i-1],pts[i]);
+    return{pts,gate,bay:bd,kd,k0:thr[0],yh}}
+  // kerb, footpath crossing, gate, aisle, bay: the path a car follows inside a property of the place itself (a car park the player builds has cpPath)
   propPath(q,to,lp){
-    if(q.cp){const g=this.G.parks[q.cp],a=g.cp.acc.find(x=>x.id===q.acc);return[[lp[0],lp[1]],q.bd,a.p].concat(cpRoute(g,a.p,to)||[to.c])}
-    const gatePt=add(q.bd,mul(q.nn,4.2)),p=[[lp[0],lp[1]],q.bd,gatePt];
+    const gatePt=q.h||add(q.bd,mul(q.nn,4.2)),p=[[lp[0],lp[1]],q.bd,gatePt];
     if(q.park!=null){const ay=this.base.parks[q.park].ay;p.push([q.bd[0],ay],[to[0],ay])}
     p.push(to);return p;
   }
@@ -3963,19 +4140,34 @@ class Sim{
   walk(g,bay,dest,toCar){const r=cpRoute(g,dest,bay);if(!r)return;const pts=[dest].concat(r.slice(0,-1));if(!toCar)pts.reverse();const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
     this.wfx.push({t:this.t,pts,cum,L:cum[cum.length-1],c:floor(this.rnd()*6)});return cum[cum.length-1]}
   // a leaving car drives the part of its way out from `from` metres short of the kerb up to its place in the queue, and stands there
+  // Where a car leaving a property may join the street now: [lane, cost, position]. To the left it joins the kerbside lane, or crosses it into
+  // the lane beside when the kerbside lane does not go its way (room is asked for in both). To the right (a car park that allows it) it
+  // crosses to the far lanes, when nothing is coming along the near ones.
+  ppCand(d,q,T,ro){const net=this.G.net,out=[];
+    if(ro){const rt=net.rt[T.cls][q.to2];if(!rt||q.alts.some(y=>!y.opp&&y.seg.veh.some(w=>w.pos>y.pos-30&&w.pos<y.pos+6&&w.v>0.5)))return out;for(const x of q.ro){const c=rt.cost.get(x.seg);if(c!=null&&this.fits(T.len,0,x.seg,x.pos,false,2.4))out.push([x.seg,c,x.pos])}return out}
+    const rt=net.rt[T.cls][d.to],k0=net.spawn[d.from][0];for(const s of net.spawn[d.from]||[]){const c=rt.cost.get(s);if(c==null)continue;if(!this.fits(T.len,0,s,s.pp[d.from],false,2.4)||(s!==k0&&!this.fits(T.len,0,k0,k0.pp[d.from],false,2.4)))continue;out.push([s,c,s.pp[d.from]])}return out}
+  // the line for the way out: place k stands k cars back from the head's place (in a car park that is the holding line before the footpath,
+  // e.hl short of the end; place -1 is the kerb itself). Each car in a lane stands a car's length behind the one before it in that lane.
+  xqAt(e,k){return k<0?0:(e.hl||0)+k*6}
+  xqGo(e){return e.ready?e.go:e.fx?e.L-(e.fa+this.fxDist(e.fx)):e.L}      // how far a car in the line still is from the end of its way out
+  xqRows(q){const n={};
+    // in a car park the line forms in the order the cars actually stand along the way out (one from a nearer bay is ahead of one still coming down the aisle)
+    if(q.cp&&q.xq.length>1){for(const w of q.xq)w._g=w.k<0?-1:this.xqGo(w);q.xq.sort((a,b)=>a._g-b._g)}
+    for(const w of q.xq){if(w.k<0)continue;const ln=w.ln||0,k0=w.k;w.k=n[ln]||0;n[ln]=w.k+1;if(w.ready?w.at>w.k:q.cp&&w.k!==k0)this.exitMove(q,w,q.cp?this.xqGo(w):this.xqAt(w,w.at),0)}}
   exitMove(q,e,from,delay){
-    const to=e.k*6,P=e.pts,cum=cumLen(P),L=e.L,a=max(0,L-from),b=max(a+0.05,L-to),at=u=>{let i=1;while(i<P.length-1&&cum[i]<u)i++;const f=(u-cum[i-1])/max(1e-6,cum[i]-cum[i-1]);return[P[i-1][0]+(P[i][0]-P[i-1][0])*f,P[i-1][1]+(P[i][1]-P[i-1][1])*f]};
+    const to=this.xqAt(e,e.k),P=e.pts,cum=cumLen(P),L=e.L,a=max(0,L-from),b=max(a+0.05,L-to),at=u=>{let i=1;while(i<P.length-1&&cum[i]<u)i++;const f=(u-cum[i-1])/max(1e-6,cum[i]-cum[i-1]);return[P[i-1][0]+(P[i][0]-P[i-1][0])*f,P[i-1][1]+(P[i][1]-P[i-1][1])*f]};
     const pts=[at(a)];for(let i=0;i<P.length;i++)if(cum[i]>a+0.01&&cum[i]<b-0.01)pts.push(P[i]);pts.push(at(b));
-    if(e.fx)this.fx=this.fx.filter(f=>f!==e.fx);e.ready=false;const k=e.k;
-    this.addFx(pts,e.col,0,-1,()=>{e.at=k;e.ready=true;if(e.tq==null)e.tq=this.t;if(e.at>e.k)this.exitMove(q,e,e.at*6,0)},q);e.fx=this.fx[this.fx.length-1];if(delay)e.fx.t+=delay}
-  addFx(pts,col,hold,hi,done,stayFor){
-    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));const L=cum[cum.length-1],d1=hi>0?cum[min(hi,cum.length-1)]:0;
-    this.fx.push({t:this.t,pts,cum,L,d1,hold,col,dur:L/3.6+hold,done,stay:!!stayFor,q:stayFor});
+    if(e.fx)this.fx=this.fx.filter(f=>f!==e.fx);e.ready=false;e.fa=a;const k=e.k;
+    this.addFx(pts,e.col,[],()=>{e.at=k;e.ready=true;e.go=L-b;if(e.tq==null)e.tq=this.t;if(e.at>e.k)this.exitMove(q,e,q.cp?e.go:this.xqAt(e,e.at),0)},q,q.cp?{cp:q.cp,acc:q.acc,ob:a<0.5?1:0}:null);e.fx=this.fx[this.fx.length-1];if(delay)e.fx.t+=delay}
+  // a car driving a path off the street at 3.6 m/s, standing hs[i][1] seconds at each distance hs[i][0] along it
+  addFx(pts,col,hs,done,stayFor,ext){
+    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));const L=cum[cum.length-1];let hold=0;for(const h of hs)hold+=h[1];
+    this.fx.push(Object.assign({id:this.fid=(this.fid||0)+1,t:this.t,pts,cum,L,hs,col,dur:L/3.6+hold,done,stay:!!stayFor,q:stayFor},ext||{}));
   }
+  fxDist(f){let e=this.t-f.t,at=0;for(const h of f.hs){const t1=(h[0]-at)/3.6;if(e<t1)break;e-=t1;at=h[0];if(e<h[1]){e=0;break}e-=h[1]}return clamp(at+e*3.6,0,f.L)}
   fxPose(f){
-    const e=this.t-f.t,t1=f.d1/3.6;let d=e<t1||!f.hold?e*3.6:e<t1+f.hold?f.d1:f.d1+(e-t1-f.hold)*3.6;d=clamp(d,0,f.L);
-    const a=polyAt(f.pts,f.cum,d),b=polyAt(f.pts,f.cum,max(0,d-2.6));return[a[0],a[1],d>0.3?atan2(a[1]-b[1],a[0]-b[0]):atan2(f.pts[1][1]-f.pts[0][1],f.pts[1][0]-f.pts[0][0])];
-
+    const d=this.fxDist(f),a=polyAt(f.pts,f.cum,d),b=polyAt(f.pts,f.cum,max(0,d-2.6)),an=d>0.3?atan2(a[1]-b[1],a[0]-b[0]):atan2(f.pts[1][1]-f.pts[0][1],f.pts[1][0]-f.pts[0][0]);
+    return f.po?[a[0]-sin(an)*f.po,a[1]+cos(an)*f.po,an]:[a[0],a[1],an];      // (f.po: pulled out to pass a standing line, on its right)
   }
   // time-of-day demand for the live view: multipliers by class on top of the level's peak volumes
   setMult(m){this.walkM=m.walk;this.propM=m.side;for(const d of this.dem)if(!d.hw)d.cm=d.type==='bike'?m.bike:(d.side?m.side:m.main)*(d.type==='truck'?m.heavy:1)}
@@ -4029,33 +4221,49 @@ class Sim{
       if(d.hw){if(this.t>=d.next){d.bl++;d.q.push(this.t);d.next=this.t+d.hw}}
       else if(d.r()<d.rate*d.mult*(d.cm==null?1:d.cm)/3600*dt){d.bl++;d.q.push(this.t);if((d.type||'car')!=='bike')this.add('dem',1)}
       if(!d.bl)continue;
+      let px=null;
       if(d.pp){                                             // a departure first drives from its bay or driveway to the kerb, then waits there for a gap
-        const q=this.props.find(x=>x.key===d.from);if(!q)continue;
-        // Cars leave their bays a few seconds apart and queue nose to tail back from the kerb (6 m a car, as many as the way out
-        // holds, four at most); the one at the kerb waits for a gap in the street. So the way out, not one car at a time, is the limit.
+        const q=px=this.props.find(x=>x.key===d.from);if(!q)continue;
+        // Cars leave their bays a few seconds apart and queue nose to tail back from the way out (6 m a car): four at most on a driveway,
+        // as far back along the aisles as their own ways out run in a car park. The one at the head waits for a gap in the street.
         const xq=q.xq=q.xq||[],xw=q.xw=q.xw||[];      // xw: drivers still walking to their cars; xq: cars on their way out, in order
         if(xq.length+xw.length<d.bl&&this.t-(q.xt||-9)>1){let col=null,from=q.inp;
           if(q.cp){const g=this.G.parks[q.cp],o=this.cpo[q.cp],L=g.bays.filter(b=>o[b.id]>0);if(L.length){const b=L[floor(this.rnd()*L.length)%L.length];col=CARCOL[o[b.id]-1];o[b.id]=0;from=b;this.add('parkOut',1);q._dl=(this.walk(g,b,cpDest(this.G.D,g.cp),true)||0)/1.3}}
           else if(q.park!=null){const oc=this.occ[q.park],k=oc.findIndex(x=>x>0);if(k>=0){col=CARCOL[oc[k]-1];oc[k]=0;from=this.base.parks[q.park].bays[k]}}else if(q.cars>0){q.cars--;col=q.ccol||CARCOL[q.i%CARCOL.length]}
           if(!col){if(!xq.length&&!xw.length){d.bl=0;d.q.length=0;continue}}
+          else if(q.cp){
+            // The driver turns left into the near lanes or right across them to the far ones, as the entrance allows; with two lanes out the left
+            // turn has the outer lane. The car stops with its nose at the edge of the traffic lane; its holding place is before the footpath.
+            const T=q.turns,ro=q.ro.length>0&&(!T.lo||this.rnd()<0.5),ln=q.nout>1?(q.ro.length&&T.lo?(ro?0:1):(q.xn=((q.xn||0)+1)%2)):0;
+            const lpN=polyAt(q.seg.pts,q.seg.cum,q.pos),x=ro?q.ro[0]:null,lp=x?polyAt(x.seg.pts,x.seg.cum,x.pos):lpN,P=this.cpPath(q,from,[lp[0],lp[1]],true,ln),kn=dist(lpN,P.k0);
+            const R=P.pts.reverse(),cum=cumLen(R),Lt=max(1,cum[R.length-1]-(P.kd-kn+3.6)),pts=[];for(let i=0;i<R.length&&cum[i]<Lt;i++)pts.push(R[i]);{const e=polyAt(R,cum,Lt);pts.push([e[0],e[1]])}
+            xw.push({col,pts,L:Lt,at:null,ready:false,start:this.t+(q._dl||0),ro,ln,hl:min(Lt-1,max(0.5,kn-3.6+P.yh+2.3))});q.xt=this.t;q._dl=0}
           else{const pts=this.propPath(q,from,polyAt(q.seg.pts,q.seg.cum,q.pos)).reverse(),L=cumLen(pts);xw.push({col,pts,L:L[L.length-1],at:null,ready:false,start:this.t+(q._dl||0)});q.xt=this.t;q._dl=0}}
-        for(let i=0;i<xw.length&&xq.length<4;i++)if(this.t>=xw[i].start){const e=xw.splice(i--,1)[0];e.k=xq.length;if(e.L-e.k*6<2){e.k=max(0,floor((e.L-2)/6));if(xq.some(w=>w.k===e.k)){xw.unshift(e);break}}xq.push(e);this.exitMove(q,e,e.L,0)}
-        q.exit=xq[0]||null;if(!q.exit||!q.exit.ready||q.exit.at!==0)continue;
+        for(let i=0;i<xw.length&&xq.length<(q.cp?10:4);i++)if(this.t>=xw[i].start){const e=xw.splice(i--,1)[0],ln=e.ln||0;e.k=xq.filter(w=>w.k>=0&&(w.ln||0)===ln).length;
+          if(e.L-this.xqAt(e,e.k)<2){e.k=max(0,floor((e.L-(e.hl||0)-2)/6));if(xq.some(w=>w.k===e.k&&(w.ln||0)===ln)){if(q.cp){xw.splice(++i,0,e);continue}xw.unshift(e);break}}xq.push(e);this.exitMove(q,e,e.L,0)}      // (no place within reach of its bay yet: it waits in the bay; in a car park those further back may still join)
+        if(q.cp){this.xqRows(q);
+          // at the holding line a car crosses the footpath only when nobody is walking there, no rider is coming along the kerb, and the street has a gap for it
+          let e=null;for(const w of xq){if(w.k===0&&w.ready&&w.at===0){if(this.cpWalker(q)){this.add('pedYield',1);continue}if(this.cpRider(q)){this.add('bikeYield',1);continue}
+              if(!this.ppCand(d,q,VT[d.type||'car'],w.ro).length)continue;w.k=-1;this.exitMove(q,w,w.go,0);this.xqRows(q)}
+            else if(w.k<0&&w.ready&&w.at<0&&!e)e=w}
+          q.exit=e;if(!e)continue}
+        else{q.exit=xq[0]||null;if(!q.exit||!q.exit.ready||q.exit.at!==0)continue}
       }
       if(d.bl>25){this.add('lost',d.bl-25);d.bl=25;d.q.length=25}                // the newest give up; the 25 who have waited longest stay
-      const T=VT[d.type||'car'],rt=net.rt[T.cls][d.to],cand=[];let best=1e18;
+      const ro=!!(px&&px.cp&&px.exit.ro),dto=ro?px.to2:d.to,T=VT[d.type||'car'],rt=net.rt[T.cls][dto],cand=[];let best=1e18;
       // an entry lane is free when the last vehicle on it is a length and 3 m clear; a short first stretch is still filled by the tail of a vehicle just beyond it
-      for(const s of net.spawn[d.from]||[]){const c=rt.cost.get(s);if(c==null)continue;if(d.pp){const k0=net.spawn[d.from][0];if(!this.fits(T.len,0,s,s.pp[d.from],false,2.4)||(s!==k0&&!this.fits(T.len,0,k0,k0.pp[d.from],false,2.4)))continue}else{const last=this.ahead(T,s,-1);if(last&&last.pos-last.len<T.len+3)continue;if(s.len<T.len+3&&s.next.some(n=>n.veh.some(w=>s.len+w.pos-w.len<T.len+3)))continue}cand.push([s,c]);best=min(best,c)}
+      if(d.pp)for(const c of this.ppCand(d,px,T,ro)){cand.push(c);best=min(best,c[1])}
+      else for(const s of net.spawn[d.from]||[]){const c=rt.cost.get(s);if(c==null)continue;const last=this.ahead(T,s,-1);if(last&&last.pos-last.len<T.len+3)continue;if(s.len<T.len+3&&s.next.some(n=>n.veh.some(w=>s.len+w.pos-w.len<T.len+3)))continue;cand.push([s,c]);best=min(best,c)}
       let ok=cand.filter(c=>c[1]<best+6);if(!ok.length){this.add('held',dt);continue}
       // a rider who has a bike lane to start in uses it, and waits a moment for the rider in front rather than starting in the traffic lane
       if(T.cls==='bike'){const lanes=(net.spawn[d.from]||[]).filter(q=>q.lane&&q.lane.use==='bike'&&rt.cost.get(q)!=null);if(lanes.length){ok=ok.filter(c=>lanes.indexOf(c[0])>=0);if(!ok.length){this.add('held',dt);continue}}
         else{const edge=c=>{const q=c[0].lane&&c[0].lane.c;return q?abs(q[0])+abs(q[q.length-1]):0},far=Math.max.apply(null,ok.map(edge));ok=ok.filter(c=>edge(c)>far-0.5)}}      // with no bike lane, riders keep to the kerbside lane
-      const[s,c]=ok[floor(this.rnd()*ok.length)%ok.length];d.bl--;let tw=d.q.length?d.q.shift():this.t;if(d.pp){const e0=this.props.find(x=>x.key===d.from).xq[0];if(e0&&e0.tq!=null)tw=e0.tq}
+      const[s,c,p0]=ok[floor(this.rnd()*ok.length)%ok.length];d.bl--;let tw=d.q.length?d.q.shift():this.t;if(d.pp){const e0=px.exit;if(e0&&e0.tq!=null)tw=e0.tq}
       const fr=this.rnd(),v={id:this.vid++,type:d.type||'car',cls:T.cls,len:T.len,w:T.w,acc:T.acc*(0.85+0.3*this.rnd()),vmax:T.vmax,
         f:T.cls==='car'?(fr<0.55?0.93+0.1*this.rnd():fr<0.85?1.03+0.1*this.rnd():1.13+0.2*this.rnd()):0.95,
-        seg:s,pos:d.pp?s.pp[d.from]:0.01,i:0,v:0,dest:d.to,t0:tw,ts:this.t,free:c,d,served:{},col:CARCOL[floor(this.rnd()*CARCOL.length)%CARCOL.length],wt:0};
+        seg:s,pos:d.pp?p0:0.01,i:0,v:0,dest:dto,t0:tw,ts:this.t,free:c,d:ro?(px.d2||(px.d2=Object.assign({},d,{to:dto}))):d,served:{},col:CARCOL[floor(this.rnd()*CARCOL.length)%CARCOL.length],wt:0};
       if(d.type==='amb')v.f=1.15;
-      if(d.pp){const q=this.props.find(x=>x.key===d.from),e=q.xq.shift();v.col=e.col;this.fx=this.fx.filter(f=>f!==e.fx);q.exit=q.xq[0]||null;q.xq.forEach((w,k)=>{w.k=k;if(w.ready&&w.at>w.k)this.exitMove(q,w,w.at*6,0)})}
+      if(d.pp){const q=px,e=q.exit;q.xq.splice(q.xq.indexOf(e),1);v.col=e.col;this.fx=this.fx.filter(f=>f!==e.fx);q.exit=q.cp?null:q.xq[0]||null;this.xqRows(q)}
       const last=this.ahead(v,s,v.pos);v.v=d.pp?0:min(s.limit*0.8,T.vmax,last?last.v:99);
       v.tr=[s,v.pos,-1];s.veh.push(v);this.veh.push(v);v.next=this.pick(v,s);
     }
@@ -4640,7 +4848,7 @@ function scnReserve(G){
   for(const R of G.rl){if(!R.P||!R.S)continue;const n=R.P.length-1,a=[],b=[];for(let j=0;j<R.S.length;j++)if(R.S[j]>=R.sA-0.01&&R.S[j]<=R.sB+0.01){a.push(R.P[0][j]);b.push(R.P[n][j])}
     for(let i=0;i<a.length-1;i+=12){const e=min(a.length,i+13);put(a.slice(i,e).concat(b.slice(i,e).reverse()))}}
   for(const JN of G.jl){for(const fp of JN.fp||[])put(fp);for(const Ar of JN.arms)if(Ar.pL&&Ar.pR){put([Ar.pL,Ar.pR,JN.p]);if(Ar.qL&&Ar.qR)put([Ar.qL,Ar.qR,Ar.pR,Ar.pL])}if(JN.poly&&JN.poly.length>2)put(JN.poly)}
-  for(const cp of G.D.parks||[]){put(cp.site);for(const a of cp.acc||[])if(a.p&&a.rp&&dist(a.p,a.rp)>0.5){const t=unit(sub(a.p,a.rp)),nn=[-t[1]*4.5,t[0]*4.5];put([add(a.rp,nn),add(a.p,nn),sub(a.p,nn),sub(a.rp,nn)])}}      // a car park takes its site: what stood there goes
+  for(const cp of G.D.parks||[]){put(cp.site);if(cp.site&&cp.site.length>2)out[out.length-1].cp=1;for(const a of cp.acc||[])if(a.p&&a.rp&&dist(a.p,a.rp)>0.5){const t=unit(sub(a.p,a.rp)),nn=[-t[1]*4.5,t[0]*4.5];put([add(a.rp,nn),add(a.p,nn),sub(a.p,nn),sub(a.rp,nn)])}}      // a car park takes its site: what stood there goes
   return out;
 }
 const scnIn=(p,polys)=>{for(const q of polys){const bb=q.bb;if(p[0]<bb[0]||p[0]>bb[2]||p[1]<bb[1]||p[1]>bb[3])continue;if(inPoly(p,q.P))return true}return false};
@@ -4655,7 +4863,8 @@ function scnBoxHit(b,polys){
 function scnHide(G){
   const b=G.base,U=b&&b.units;G.hid=new Set();G.resSig='';if(!U||!b.prot)return false;
   const polys=G.res=scnReserve(G);let sg=polys.length;for(const q of polys)sg+=round((q.bb[0]+q.bb[1]*3+q.bb[2]*7+q.bb[3]*13)*10);G.resSig=String(sg);
-  if(G.resSig!==b.resSig)U.forEach((u,i)=>{if(!u.h0&&u.b.some(q=>scnBoxHit(q,polys)))G.hid.add(i)});
+  // (a lot of the place that already touched the street stays through any road edit, but goes when a car park is built on it)
+  if(G.resSig!==b.resSig){const sites=polys.filter(q=>q.cp);U.forEach((u,i)=>{if(u.h0?sites.length&&u.b.some(q=>scnBoxHit(q,sites)):u.b.some(q=>scnBoxHit(q,polys)))G.hid.add(i)})}
   let ch=false;for(const p of b.prot){const off=p.u!=null&&G.hid.has(p.u);if(!!p.off!==off){p.off=off;ch=true}}
   return ch;
 }
@@ -4711,7 +4920,7 @@ function sceneGround(L,G,base,rnd,m){
           if(row===0){
             {let g=rc(gx-29*lu,Y(-0.4,dG+0.8),58*lu,dG+0.8,ART.drive);for(let d=32*lu;d<dG;d+=32*lu)g+=rc(gx-29*lu,Y(d,lu),58*lu,lu,ART.driveJ,0,' class="d1"');
             g+=rc(rx+61*lu,Y(-0.4,dG+0.4+2*lu),20*lu,dG+0.4+2*lu,ART.tex.slab);s+=tagU(plot,g)}                             // the drive, and the path from the porch to the public footpath
-            const pr=m.toRoad(x+pw-2,north);if(pr)base.prot.push(Object.assign({t:'drive',u:plot},pr));
+            const pr=m.toRoad(x+pw-2,north);if(pr)base.prot.push(Object.assign({t:'drive',u:plot},pr,cpHome(G,pr)));
           }
           shB+=roofShade(rx,ry,rW,rH,lu);bl+=hipRoof(rx,ry,rW,rH,pal,lu);
           if(q[2]<0.42)bl+=solar(rx+rW*0.34,ry+rH*0.56,lu);
@@ -4762,15 +4971,15 @@ function sceneGround(L,G,base,rnd,m){
       label(lbl,clamp(ax-sg*9,x0+lbl.length*0.45+1,x1-lbl.length*0.45-1),fy+dir*12.2);
     }else if(kind==='yard'){
       // a working car park: bays filled and emptied by the traffic, accessible bays beside the entrance, one aisle, a gated entry
+      const bays=[],ex=x0+w/2,s0=s.length;let dv='';
       s+=rc(gx0,gy0,gw,gh,ART.apron);
-      const bays=[],ex=x0+w/2;let dv='';
       for(let row=0;row<2;row++){const ry=fy+dir*(4.5+row*12.5);let last=null;for(let x=x0+2.5;x+2.6<x1-1;x+=2.6){if(row===0&&abs(x+1.3-ex)<3.2){if(last!=null){dv+='M'+f2(last)+' '+f2(ry)+'v'+f2(dir*5);last=null}continue}
         dv+='M'+f2(x)+' '+f2(ry)+'v'+f2(dir*5);last=x+2.6;
         if(row===0&&abs(x+1.3-ex)<8.6)s+=rc(x+0.25,north?ry-5:ry,2.1,5,'#789AB0',0.2,' opacity=".55"')+'<circle cx="'+f2(x+1.3)+'" cy="'+f2(ry+dir*2.5)+'" r=".5" fill="none" stroke="'+ART.paint+'" stroke-width=".13" class="d1"/>';
         bays.push([x+1.3,ry+dir*(north?0.3:4.7)])}
         if(last!=null)dv+='M'+f2(last)+' '+f2(ry)+'v'+f2(dir*5)}
       s+='<path d="'+dv+'" stroke="'+ART.paint+'" stroke-width=".13" fill="none"/>';
-      {const pr=m.toRoad(ex,north);if(pr){base.parks.push({bays,ay:fy+dir*13});base.prot.push(Object.assign({t:'entry',gate:1,park:base.parks.length-1,u:reg(b4(gx0,gy0,gw,gh),1)},pr))}}
+      {const pr=m.toRoad(ex,north);if(pr){base.parks.push({bays,ay:fy+dir*13});base.prot.push(Object.assign({t:'entry',gate:1,park:base.parks.length-1,u:reg(b4(gx0,gy0,gw,gh),1)},pr));s=s.slice(0,s0)+tagU(reg(b4(gx0,gy0,gw,gh),1),s.slice(s0))}}      // (its ground goes with it when a car park is built over it)
       if(/STOP|LAYOVER/.test(lbl)&&w>30){const sx=ex+5,sy=Y(1.2,2.2);shB+=roofShade(sx,sy,9,2.2,u,5,7);bl+=tagU(reg(b4(sx,sy,9,2.2)),rc(sx,sy,9,2.2,ART.paint,0.25)+rc(sx+0.3,sy+0.3,8.4,1.6,ART.sky,0.12,' opacity=".8"'))}      // a waiting shelter beside the entry
       // a low rail round the car park: open at the entry, set back from a street corner
       {const k0=cut(0.4),fa=crn!=null&&!west?max(x0+0.3,crn+k0):x0+0.3,fb=crn!=null&&west?min(x1-0.3,crn-k0):x1-0.3,rear=min(h-0.4,27),sd=xx=>FN.add([[xx,fy+dir*(crn!=null&&abs(xx-crn)<0.8?SPLAY+0.2:0.4)],[xx,fy+dir*rear]],'rail');
@@ -4892,7 +5101,7 @@ SIDE.art=s=>SIDE.right&&s?'<g class="side-art" transform="scale(-1 1)">'+s+'</g>
       for(const f of D.mk.fills||[])if(f.faces&&f.faces.keys)f.faces.keys=f.faces.keys.map(faceKey)}
     for(const cp of D.parks||[]){
       if(cp.site)cp.site=cp.site.map(nx).reverse();
-      for(const a of cp.acc||[]){for(const k of['p','q','rp'])if(a[k])nx(a[k]);if(a.side)a.side=-a.side}
+      for(const a of cp.acc||[]){for(const k of['p','q','rp','dir'])if(a[k])nx(a[k]);if(a.side)a.side=-a.side}
       for(const r of cp.rows||[])for(const k of['o','u','n'])if(r[k])nx(r[k]);
       for(const s of cp.segs||[])for(const k of['a','b'])if(s[k])nx(s[k]);
       for(const m of cp.meds||[])if(m.poly)m.poly=m.poly.map(nx).reverse();
@@ -4904,7 +5113,7 @@ SIDE.art=s=>SIDE.right&&s?'<g class="side-art" transform="scale(-1 1)">'+s+'</g>
     const bb=b.bounds;b.bounds=[-bb[2],bb[1],-bb[0],bb[3]];
     for(const rl of b.rail||[])rl.pts.forEach(nx);
     for(const d of b.dests||[])if(d.side)d.side=-d.side;
-    for(const p of b.prot||[]){if(p.side)p.side=-p.side;if(p.d!=null)p.d=-p.d}
+    for(const p of b.prot||[]){if(p.side)p.side=-p.side;if(p.d!=null)p.d=-p.d;if(p.h)p.h=[-p.h[0],p.h[1]];if(p.hn)p.hn=[-p.hn[0],p.hn[1]]}
     for(const pk of b.parks||[])(pk.bays||[]).forEach(nx);
     for(const u of b.units||[])u.b=u.b.map(q=>[-q[2],q[1],-q[0],q[3]]);
     for(const f of b.fences||[])f.pts.forEach(nx);
@@ -5735,6 +5944,7 @@ function renderStatic(){
       const x0=R.chA+7+(side<0?0:12)-R.ch;
       for(let i=ceil(((R.tra?R.sA-4:R.sA+7+(side<0?0:12))-x0)/24-1e-9);;i++){const q=x0+24*i;if(R.trb?q>R.sB+4:q>=R.sB-7)break;const h=hash(R.chP+'/'+side+'/'+round(q+R.ch-R.chA)),s=q+(h%9-4);if((R.tra?s<R.sA:s<R.sA+6)||(R.trb?s>=R.sB:s>R.sB-6)||(st.ext&&(s<st.ext[0]+1||s>st.ext[1]-1)))continue;
         const dAt=(e,q)=>{const j=jNear(R,clamp(q,0,R.L));return R.D[e][j]},a=dAt(k,s),b=dAt(k+1,s),w=min(b-a,dAt(k+1,s-1.6)-dAt(k,s-1.6),dAt(k+1,s+1.6)-dAt(k,s+1.6));if(w<1.2||(A.base.prot||[]).some(p=>p.road===R.id&&p.side===side&&abs(p.s-s)<(p.t==='tree'?5:3.6))||xr.some(x=>s>x[0]-3.4&&s<x[1]+3.4))continue;
+        if((A.G.open||[]).some(o=>o.cp&&o.road===R.id&&o.side===side&&s>o.s0-1.9&&s<o.s1+1.9))continue;      // nor in the opening of a car park entrance (canopy and all)
         const c=ptAt(R,s,(a+b)/2),rr=min(1.58,w/2+0.42);if(D.objs.some(o=>hypot(o.x-c[0],o.y-c[1])<rr+OBJ[o.t].r+0.4))continue;
         tsh+=treeShade(c[0],c[1],rr);tcr+=treeUse(c[0],c[1],rr,treeKind(h%3,h>>>4))}});
     // property access: the crossover is paved through the nature strip and the kerb drops across it
@@ -5744,6 +5954,8 @@ function renderStatic(){
       // a house driveway is splayed concrete: the footpath carries across untouched, and through the nature strip the concrete widens
       // to the dropped kerb, with a joint where each wing folds and a lip along the kerb
       const sp=p.t==='drive'?min(0.95,abs(dv-dk)*0.6):0;
+      // where the street has moved away from the house, the drive is carried on from the plot to the new boundary
+      if(p.h){const dz=p.side<0?R.D[0][j]:R.D[r.strips.length][j],B0=ptAt(R,p.s-hw,dz),B1=ptAt(R,p.s+hw,dz);if(dot(sub(p.h,mix(B0,B1,0.5)),p.hn)>0.15){let t=[-p.hn[1]*hw,p.hn[0]*hw];if(dot(t,sub(B1,B0))<0)t=mul(t,-1);xo+=path(pth([B0,B1,add(p.h,t),sub(p.h,t)],1),'f-drive')}}
       if(abs(dv-dk)>0.2){xo+=path(pth([ptAt(R,p.s-hw,dv),ptAt(R,p.s+hw,dv),ptAt(R,p.s+hw+sp,dk),ptAt(R,p.s-hw-sp,dk)],1),'f-drive');
         if(sp)xd+=path(pth([ptAt(R,p.s-hw,dv),ptAt(R,p.s-hw+sp*0.12,dk)])+pth([ptAt(R,p.s+hw,dv),ptAt(R,p.s+hw-sp*0.12,dk)]),'l-joint')
         xe+=pth([ptAt(R,p.s-hw,dv),ptAt(R,p.s-hw-sp,dk)])+pth([ptAt(R,p.s+hw,dv),ptAt(R,p.s+hw+sp,dk)])}
@@ -5919,7 +6131,7 @@ function renderDyn(al){
   }
   for(const q of sim.props||[])if(q.gate){const e=sim.t-(q.xt==null?-9:q.xt),f=e<0.6?e/0.6:e<5?1:e<5.8?1-(e-5)/0.8:0,tn=[-q.nn[1],q.nn[0]],h=sub(add(q.bd,mul(q.nn,2.6)),mul(tn,1.9)),ang=atan2(tn[1],tn[0])*180/PI+f*82;
     gs+='<g transform="translate('+f2(h[0])+' '+f2(h[1])+') rotate('+f2(ang)+')"><rect x="-.1" y="-.14" width="1.8" height=".28" rx=".1" fill="#f5f6f3"/><path d="M.3 0H1.600" stroke="#d9534a" stroke-width=".28" stroke-dasharray=".5 .5"/></g><rect x="'+f2(h[0]-.4)+'" y="'+f2(h[1]-.4)+'" width=".8" height=".8" rx=".2" fill="#3b4447"/>'}
-  for(const q of sim.props||[])if(q.park==null&&!q.gate&&q.cars>0){const p=add(q.inp,mul(q.nn,2.2));gs+=carAt(p[0],p[1],atan2(q.nn[1],q.nn[0])*180/PI,q.ccol||CARCOL[q.i%CARCOL.length])}
+  for(const q of sim.props||[])if(q.park==null&&!q.gate&&!q.cp&&q.cars>0){const n=q.hn||q.nn,p=add(q.inp,mul(n,2.2));gs+=carAt(p[0],p[1],atan2(n[1],n[0])*180/PI,q.ccol||CARCOL[q.i%CARCOL.length])}
   for(const x of sim.fx||[]){const p=sim.fxPose(x);gs+=carAt(p[0],p[1],p[2]*180/PI,x.col)}
   if(ts!==pool.ts){pool.ts=ts;$('D-train').innerHTML=ts}if(gs!==pool.gs){pool.gs=gs;$('D-gate').innerHTML=gs}
   const colr=ART.lamp;
@@ -6182,39 +6394,35 @@ const CPOBJ={
 };
 const CPD={};
 CPD.at=(p,a,s)=>'<g transform="translate('+f2(p[0])+' '+f2(p[1])+') rotate('+f2(a*180/PI)+')">'+s+'</g>';
-/* An entrance is built from the street it joins: the kerb line, the nature strip and the footpath at that station, on that side.
-   D: the kerb opens and both ends turn in to an asphalt throat, with a centre line and a holding line for the way out.
-   E: the same, and the footpath carries across raised in brick between edge bands and short ramps.
-   F: entry and exit either side of a raised planted island with rounded ends; the walking route crosses level through a gap in it. */
-const CPDRV={D:{n:'Recessed kerb returns'},E:{n:'Raised paved crossing'},F:{n:'Divided entrance'}};
-function cpDriveGeo(G,a){
-  const R=G.roads[a.road];if(!R||!a.p||!a.rp)return null;const s=clamp(a.s,R.sA,R.sB),kb=kerbs(R,s);if(!kb)return null;
-  const j=kb.j,r=R.m,ns=r.strips.length,sd=a.side,dk=sd<0?kb.dl:kb.dr,dout=sd<0?R.D[0][j]:R.D[ns][j],Hf=abs(dout-dk),st=a.style||'D';
-  let y0=null,y1=null;for(let q=sd<0?kb.a-1:kb.b;q>=0&&q<ns;q-=-sd){if(r.strips[q].use==='walk'){const d0=abs(R.D[q][j]-dk),d1=abs(R.D[q+1][j]-dk);y0=min(d0,d1);y1=max(d0,d1);break}}
-  const one=a.kind==='in'||a.kind==='out',wl=a.w||(one?CPSTD.link.one:CPSTD.link.two),isl=st==='F'?(a.iw||1.4):0,hw=(wl+isl)/2,rad=clamp(a.r||2.4,0.4,max(0.4,min(6,Hf-0.1))),g=sub(a.p,a.rp),gl=hypot(g[0],g[1]);
-  const M=(x,y)=>y<=Hf?ptAt(R,s+x,dk+sd*y):add(ptAt(R,s+x,dk+sd*Hf),mul(g,(y-Hf)/max(gl,0.01)));
-  return{R,s,sd,dk,Hf,y0,y1,hw,wl,isl,rad,gl,H:Hf+gl,M,st,one,ex:-sd}}
-CPD.drive=(G,cp,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,Hf,H,y0,y1,st,gl}=q,arc=sg=>{const o=[];for(let i=0;i<=8;i++){const t=i/8*PI/2;o.push(M(sg*(hw+rad-rad*sin(t)),rad-rad*cos(t)))}return o};
-  const L=arc(-1),Rr=arc(1),end=H+0.45,line=(pts,w,col,x)=>'<path d="'+pth(pts)+'" fill="none" stroke="'+(col||ART.paint)+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"'+(x||'')+'/>';
+/* An entrance is drawn from cpDriveGeo (the street's own kerb, nature strip and footpath at that station): the throat, the walking
+   route across it, the kerb returns, the island of a divided entrance, lane lines, the holding line and an arrow in each lane. */
+CPD.drive=(G,cp,a)=>{const q=cpDriveGeo(G,a);if(!q)return'';const{M,hw,rad,Hf,H,y0,y1,st,gl,lw,isl,dm}=q,arc=sg=>{const o=[];for(let i=0;i<=8;i++){const t=i/8*PI/2;o.push(M(sg*(hw+rad-rad*sin(t)),rad-rad*cos(t)))}return o};
+  const L=arc(-1),Rr=arc(1),end=H+0.45,line=(pts,w,col,x)=>'<path d="'+pth(pts)+'" fill="none" stroke="'+(col||ART.paint)+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"'+(x||'')+'/>',band=(u0,u1,x0,x1)=>pth([M(x0==null?-hw:x0,u0),M(x1==null?hw:x1,u0),M(x1==null?hw:x1,u1),M(x0==null?-hw:x0,u1)],1);
   // the throat: asphalt from the traffic lane to the site, lapped a little over the kerb line so no seam shows
-  let s='<path d="'+pth([M(-hw-rad,-0.3)].concat(L,[M(-hw,end),M(hw,end)],Rr.slice().reverse(),[M(hw+rad,-0.3)]),1)+'" fill="'+ART.asph+'"/>';
-  if(gl>0.3)s+='<path d="'+pth([M(-hw,Hf-0.05),M(-hw,end),M(hw,end),M(hw,Hf-0.05)],1)+'" fill="'+CPC.pave+'"/>';      // beyond the street's own ground the throat is the car park's pavement
-  if(st==='E'&&y0!=null){const a0=y0-0.18,a1=y1+0.18,band=(u0,u1)=>pth([M(-hw,u0),M(hw,u0),M(hw,u1),M(-hw,u1)],1);
-    s+='<path d="'+band(a0-0.55,a0)+'" fill="'+ART.shade+'" opacity=".22"/><path d="'+band(a1,a1+0.55)+'" fill="'+ART.shade+'" opacity=".22"/><path d="'+band(a0,a1)+'" fill="'+(CPBRICK[a.mat||'brick']||CPBRICK.brick)[0]+'"/>';
+  let s='<path class="cp-throat" d="'+pth([M(-hw-rad,-0.3)].concat(L,[M(-hw,end),M(hw,end)],Rr.slice().reverse(),[M(hw+rad,-0.3)]),1)+'" fill="'+ART.asph+'"/>';
+  if(gl>0.3)s+='<path d="'+band(Hf-0.05,end)+'" fill="'+CPC.pave+'"/>';      // beyond the street's own ground the throat is the car park's pavement
+  if(st==='E'&&y0!=null){const a0=y0-0.18,a1=y1+0.18;
+    s+='<path d="'+band(a0-0.55,a0)+'" fill="'+ART.shade+'" opacity=".22"/><path d="'+band(a1,a1+0.55)+'" fill="'+ART.shade+'" opacity=".22"/><path class="cp-raised" d="'+band(a0,a1)+'" fill="'+(CPBRICK[a.mat||'brick']||CPBRICK.brick)[0]+'"/>';
     let jn='';const jc=(CPBRICK[a.mat||'brick']||CPBRICK.brick)[1],nr=max(2,round((a1-a0)/0.42));for(let i=1;i<nr;i++){const u=a0+(a1-a0)*i/nr;jn+=pth([M(-hw,u),M(hw,u)])}
     for(let i=0;i<nr;i++){const u0=a0+(a1-a0)*i/nr,u1=a0+(a1-a0)*(i+1)/nr;for(let x=-hw+(i%2?0.45:0.9);x<hw-0.1;x+=0.9)jn+=pth([M(x,u0),M(x,u1)])}
     s+='<path d="'+jn+'" fill="none" stroke="'+jc+'" stroke-width=".05"/>'+line([M(-hw,a0),M(hw,a0)],0.2,ART.kerb)+line([M(-hw,a1),M(hw,a1)],0.2,ART.kerb)}
+  // otherwise the footpath carries across level in its own concrete, or as a marked crossing
+  else if(y0!=null){if(a.xing==='zebra'){let z='';for(let x=-hw+0.35;x+0.6<=hw-0.2;x+=1.2)z+=band(y0+0.1,y1-0.1,x,x+0.6);s+='<path class="cp-zebra" d="'+z+'" fill="'+ART.paint+'"/>'}
+    else{let jn=pth([M(-hw,y0),M(hw,y0)])+pth([M(-hw,y1),M(hw,y1)]);for(let x=-hw+1.5;x<hw-0.4;x+=1.5)jn+=pth([M(x,y0),M(x,y1)]);s+='<path class="cp-path" d="'+band(y0,y1)+'" fill="'+ART.conc+'"/><path d="'+jn+'" fill="none" stroke="'+ART.shade+'" stroke-width=".05" opacity=".35"/>'}}
   // the kerb returns
   s+=line(L.concat([M(-hw,end)]),0.3,ART.kerb)+line(Rr.concat([M(hw,end)]),0.3,ART.kerb);
-  const cap=(u0,u1,w,fill,stroke)=>{const o=[],h=w/2;for(let i=0;i<=8;i++){const t=PI+i/8*PI;o.push(M(h*cos(t),u0+h+h*sin(t)))}for(let i=0;i<=8;i++){const t=i/8*PI;o.push(M(h*cos(t),u1-h+h*sin(t)))}return'<path d="'+pth(o,1)+'" fill="'+fill+'"'+(stroke?' stroke="'+ART.kerb+'" stroke-width=".26" stroke-linejoin="round"':'')+'/>'};
-  if(st==='F'){const iw=q.isl,n0=max(0.7,rad*0.35),n1=(y0!=null?y0:Hf)-0.3,m0=(y1!=null?y1:Hf)+0.3,m1=H+(a.il!=null?a.il:2.6);
-    if(n1-n0>=iw)s+=cap(n0,n1,iw,'#A9BD7C',1);if(m1-m0>=iw){s+=cap(m0,m1,iw,'#A9BD7C',1);if(a.plant!==0&&m1-m0>iw+0.8)s+=cap(m0+0.35,m1-0.35,iw-0.7,ART.hedge[0])}}
-  else if(!q.one)s+=line([M(0,max(0.9,rad*0.5)),M(0,st==='E'&&y0!=null?y0-0.3:end-0.2)],0.12)+(st==='E'&&y0!=null&&end-y1>1?line([M(0,y1+0.3),M(0,end-0.2)],0.12):'');
+  const w0=y0!=null?y0-0.3:end-0.2,w1=y0!=null?y1+0.3:end,part=(x,u0,u1,w,dash)=>(w0-u0>0.6?line([M(x,u0),M(x,min(w0,u1))],w,null,dash):'')+(y0!=null&&u1-w1>0.6?line([M(x,max(w1,u0)),M(x,u1)],w,null,dash):'');
+  if(st==='F'){for(const i of q.isles){s+='<path class="cp-isle" d="'+pth(i.poly,1)+'" fill="#A9BD7C" stroke="'+ART.kerb+'" stroke-width=".26" stroke-linejoin="round"/>';if(!i.nose&&a.plant!==0&&i.u1-i.u0>isl+0.8)s+='<path class="cp-plant" d="'+pth(q.cap(i.u0+0.35,i.u1-0.35,isl-0.7),1)+'" fill="'+ART.hedge[0]+'"/>'}}
+  else if(!q.one)s+=part(0,max(0.9,rad*0.5),end-0.2,0.12);
+  // two lanes the same way are divided by a broken line
+  for(const k of['in','out']){const Ls=q.lanes.filter(l=>l.dir===k);if(Ls.length>1)s+=part((Ls[0].x+Ls[1].x)/2,max(0.9,rad*0.5),end-0.2,0.1,' stroke-dasharray="1 1.2" class="cp-lane"')}
   // the way out holds before the footpath
-  if(a.kind!=='in'&&y1!=null&&st!=='E'){const u=min(end-0.3,y1+0.3),x0=q.one?-hw+0.3:q.ex>0?q.isl/2+0.15:-hw+0.3,x1=q.one?hw-0.3:q.ex>0?hw-0.3:-q.isl/2-0.15;s+=line([M(x0,u),M(x1,u)],0.2)}
-  // arrows where the throat is long enough to carry them
-  if(gl>4.2||H-(y1||Hf)>4.2){const u=((y1||Hf)+end)/2+0.3,ar=(x,dir)=>{const a0=M(x,u-0.9*dir),a1=M(x,u+0.9*dir),t=unit(sub(a1,a0)),nn=[-t[1],t[0]];return line([a0,a1],0.14)+line([add(a1,add(mul(t,-0.5),mul(nn,0.32))),a1,add(a1,add(mul(t,-0.5),mul(nn,-0.32)))],0.14)},xx=(hw+q.isl/2)/2;
-    if(q.one)s+=ar(0,a.kind==='in'?1:-1);else s+=ar(q.ex*xx,-1)+ar(-q.ex*xx,1)}
+  {const O=q.lanes.filter(l=>l.dir==='out');if(O.length&&y1!=null&&st!=='E'){const u=min(end-0.3,y1+0.3),xa=Math.min.apply(null,O.map(l=>l.x))-lw/2+0.2,xb=Math.max.apply(null,O.map(l=>l.x))+lw/2-0.2;s+=line([M(xa,u),M(xb,u)],0.2)}}
+  // an arrow in each lane where the throat is long enough to carry them
+  // (a short throat has them just inside the site instead, on the drive to the aisle, past the island if there is one)
+  const sg=cp.segs.find(x=>x.acc===a.id),inl=sg?dist(sg.a,sg.b):0,ext=st==='F'?q.il+0.9:0.7,far=gl>4.2||H-(y1||Hf)>4.2;
+  if(far||(inl>ext+3&&!q.one)){const u=far?((y1||Hf)+end)/2+0.3:H+ext+1.2,ar=(x,dir)=>{const a0=M(x,u-0.9*dir),a1=M(x,u+0.9*dir),t=unit(sub(a1,a0)),nn=[-t[1],t[0]];return line([a0,a1],0.14)+line([add(a1,add(mul(t,-0.5),mul(nn,0.32))),a1,add(a1,add(mul(t,-0.5),mul(nn,-0.32)))],0.14)};
+    for(const l of q.lanes)s+=ar(l.x,l.dir==='in'?1:-1)}
   return s};
 const CPBRICK={brick:['#C98F7B','#B47A66'],sand:['#D9C4A0','#C2AB84'],charcoal:['#7C8388','#666D72'],red:['#B9705E','#9F5C4B']};
 CPD.paint=G=>{
@@ -6340,6 +6548,7 @@ function initInput(){
   el.addEventListener('pointermove',e=>{
     if(RT.active()&&!IN.pts.size&&e.pointerType!=='touch'){RT.ptype=e.pointerType;RT.hover(toWorld(e.clientX,e.clientY));return}
     if(A.mode==='mark'&&KT.mk.seq.length&&!IN.pts.size&&e.pointerType!=='touch')KT.mkHover(toWorld(e.clientX,e.clientY));
+    if(A.mode==='build'&&KT.road==='pkacc'&&!IN.pts.size&&e.pointerType!=='touch')CPK.hover(toWorld(e.clientX,e.clientY));
     if(e.pointerType!=='pen'||IN.pts.size||A.mode==='view')return;
     const h=handleAt(toWorld(e.clientX,e.clientY),true),c=$('hov');
     if(h){c.setAttribute('cx',h.p[0]);c.setAttribute('cy',h.p[1]);c.setAttribute('r',f2(13/A.view.k));c.style.display=''}else c.style.display='none';
@@ -6389,6 +6598,7 @@ function initInput(){
     else if(e.key===' '){e.preventDefault();togglePlay()}
     else if(e.key==='Escape'&&RT.active()){if(RT.start||RT.par)RT.finish();else RT.cancel()}
     else if(e.key==='Enter'&&RT.active())RT.finish();
+    else if(e.key==='Escape'&&CPK.pend)CPK.cancel();
     else if(e.key==='Escape'){A.sel=null;A.arm=null;refreshUI()}
   });
   window.addEventListener('resize',()=>{applyView();renderOverlay()});
@@ -6546,7 +6756,7 @@ function tap(p){
   const G=A.G,D=A.D,k=A.view.k;
   if(A.mode==='view'){VI.tap(p);A.sel=null;refreshUI();return}      // no tool in hand: a tap inspects the vehicle or walker under it
   if(KT.is(A.mode)&&KT.tap(p))return;
-  if(A.mode==='build'&&KT.road==='pkacc'){const o=A.sel&&A.sel.t==='park'&&KT.run('parkAccess',{id:A.sel.id,add:{p}});if(o)KT.road=null;refreshUI();return}
+  if(A.mode==='build'&&KT.road==='pkacc'){CPK.place(p);return}
   if(A.mode==='build'&&CPK.tap(p))return;
   const loc=locate(G,p);
   if(A.mode==='build'&&KT.road){
@@ -7459,7 +7669,7 @@ KT.CTXG={toggle:['ctl'],priority:['ctl'],speed:['speed'],enforce:['speed'],vehic
 /* ---------- running operations ---------- */
 // one kernel operation = one undo step; a refused operation leaves the design exactly as it was and says why
 KT.run=(name,a)=>{let out=null;const before=snap();
-  const ok=edit(()=>{out=K.ops[name](A.D,A.G,a);if(out&&out.err){A.D=JSON.parse(before);rebuild();toast(out.err);return false}});
+  KT.err=null;const ok=edit(()=>{out=K.ops[name](A.D,A.G,a);if(out&&out.err){KT.err=out;A.D=JSON.parse(before);rebuild();toast(out.err);return false}});      // (KT.err: the refusal, with any geometry it names)
   if(ok===false&&out&&!out.err)out=null;KT.panel();return ok===false?null:out};
 KT.host=()=>{const s=A.sel;if(!s||s.t!=='kstrip')return null;const h=K.host(A.D,A.G,s);return h?Object.assign(h,{road:s.road,strip:s.strip}):null};
 KT.ref=h=>({road:h.road,strip:h.strip});
@@ -7622,15 +7832,15 @@ KT.args=(d,p)=>{
 KT.moveDrag=p=>{
   const d=IN.drag;if(d&&d.cs)return CS.dragTo(p);if(!d||d.tapOnly)return;const a=KT.args(d,p);if(!a)return;
   // always from the snapshot taken at pointer down: the previous preview is never mutated
-  const D=JSON.parse(d.before),out=K.ops[a[0]](D,A.G,a[1]),chip=$('chip');let txt;
-  if(out&&out.err){txt=out.err;if(!d.last)return KT.chip(txt,true);const D2=JSON.parse(d.before);K.ops[d.last[0]](D2,A.G,d.last[1]);A.D=D2}
+  const D=JSON.parse(d.before),out=K.ops[a[0]](D,A.G,a[1]),chip=$('chip');let txt;CPK.conf=out&&out.err&&out.conf?{geo:out.conf}:null;
+  if(out&&out.err){txt=out.err;if(!d.last){if(CPK.conf)renderOverlay();return KT.chip(txt,true)}const D2=JSON.parse(d.before);K.ops[d.last[0]](D2,A.G,d.last[1]);A.D=D2}
   else{A.D=D;d.last=a;txt=a[2](a[1])}
   rebuild(true);KT.chip(txt,!!(out&&out.err));
 };
 KT.chip=(txt,bad)=>{const c=$('chip'),l=IN.last||[0,0];c.style.display='';c.style.left=l[0]+16+'px';c.style.top=l[1]-40+'px';c.textContent=txt;c.style.background=bad?'var(--warn)':''};
 KT.endDrag=abort=>{
   if(IN.drag&&IN.drag.cs){IN.drag=null;CS.drag=null;$('chip').style.display='none';$('chip').style.background='';CS.show();refreshUI();return}
-  const d=IN.drag;IN.drag=null;CPK.guides=null;$('chip').style.display='none';$('chip').style.background='';if(!d||d.tapOnly)return;
+  const d=IN.drag;IN.drag=null;CPK.guides=null;CPK.conf=null;$('chip').style.display='none';$('chip').style.background='';if(!d||d.tapOnly)return;
   A.D=JSON.parse(d.before);A.sel=d.sel;
   if(abort||!d.last){rebuild();refreshUI();return}                          // cancel is lossless
   const ok=edit(()=>{const o=K.ops[d.last[0]](A.D,A.G,d.last[1]);if(o&&o.err)return false});
@@ -8466,8 +8676,16 @@ CPK.overlay=(H,dot,px)=>{
     if(P.length){const pv=CPK.preview(P);if(pv&&pv.g){for(const b of pv.g.bays)if(b.it.t!=='void')s+=face(b.poly,'o-edge');const c=centroid(P);s+='<text x="'+f2(c[0])+'" y="'+f2(c[1])+'" class="o-cpn" font-size="'+f2(px(15))+'" text-anchor="middle">'+pv.n+' bays fit</text>'}
       s+='<path d="'+pth(P,P.length>2)+'" class="o-edge sel"/>';P.forEach((q,i)=>{s+=dot(q,i?6:10,i?'o-node':'o-node on')})}
     return s}
-  const sel=A.sel;if(!sel||sel.t!=='park')return s;const cp=cpOf(A.D,sel.id),g=CPK.geo(sel.id);if(!cp||!g)return s;
+  const sel=A.sel,why=(p,t)=>'<text x="'+f2(p[0])+'" y="'+f2(p[1])+'" class="o-why" font-size="'+f2(px(13))+'" text-anchor="middle">'+esc(t.length>58?t.slice(0,t.lastIndexOf(' ',58))+'…':t)+'</text>',top=G=>{let b=G[0][0];for(const P of G)for(const q of P)if(q[1]<b[1])b=q;return[b[0],b[1]-px(10)]};
+  if(CPK.pend&&!(sel&&sel.t==='park'&&sel.acc===CPK.pend.acc))CPK.pend=null;                       // (an entrance being placed is settled when the selection moves on)
+  // what was refused, or what a drag would run into: the opening asked for and the geometry in its way
+  if(CPK.conf){CPK.conf.geo.forEach((P,i)=>{s+='<path d="'+pth(P,P.length>2)+'" class="o-conf'+(i?' x':'')+'"/>'});if(CPK.conf.t)s+=why(top(CPK.conf.geo),CPK.conf.t)}
+  // + Entrance with a mouse or pencil: the opening a tap here would make
+  if(KT.road==='pkacc'&&CPK.hv&&CPK.hv.q){const h=CPK.hv;if(h.bad.length){h.bad[0].geo.forEach((P,i)=>{s+='<path d="'+pth(P,P.length>2)+'" class="o-conf'+(i?' x':'')+'"/>'});s+=why(top(h.bad[0].geo),h.bad[0].t)}else s+='<path d="'+pth(h.q.outline,1)+'" class="o-ghost"/>'}
+  if(!sel||sel.t!=='park')return s;const cp=cpOf(A.D,sel.id),g=CPK.geo(sel.id);if(!cp||!g)return s;
   s+=face(cp.site,'o-edge sel');
+  // an entrance that no longer fits where it stands (the street changed, something was put in its opening)
+  for(const f of g.conf||[]){f.geo.forEach((P,i)=>{s+='<path d="'+pth(P,P.length>2)+'" class="o-conf'+(i?' x':'')+'"/>'});if(sel.acc===f.acc)s+=why(top(f.geo),f.t)}
   // what the checks found, where they found it
   for(const f of cpCheck(A.D,cp,g))if(f.p&&f.sev==='bad')s+='<g transform="translate('+f2(f.p[0])+' '+f2(f.p[1])+') scale('+f2(px(1))+')"><circle r="9" class="o-warn"/><path d="M0 -4V1M0 3.6V4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>';
   if(sel.item){const b=g.bays.find(x=>x.id===sel.item);if(b){s+=face(b.poly,'o-edge sel',' style="fill:rgba(47,125,109,.18)"');const q=mix(b.f1,b.b1,0.5);s+=dot(q,8,'o-node on');H({kt:1,t:'kpkb',p:q,r:18,id:cp.id,item:b.id})}}
@@ -8479,7 +8697,7 @@ CPK.overlay=(H,dot,px)=>{
     cp.site.forEach((q,i)=>{s+=dot(q,9,'o-node on');H({kt:1,t:'kpkc',p:q,r:20,id:cp.id,i});const m=mix(q,cp.site[(i+1)%cp.site.length],0.5);s+=dot(m,6,'o-node');H({kt:1,t:'kpke',p:m,r:14,id:cp.id,i})});
     const d=cpDest(A.D,cp);s+='<g transform="translate('+f2(d[0])+' '+f2(d[1])+') scale('+f2(px(1))+')"><circle r="11" class="o-node on"/><path d="M-4 3V-2L0 -5L4 -2V3Z" fill="#fff"/></g>';H({kt:1,t:'kpkd',p:d,r:20,id:cp.id});
   }
-  for(const a of cp.acc)if(a.rp){const on=sel.acc===a.id;s+='<path d="'+pth([a.rp,a.p])+'" class="o-edge sel"/>'+dot(a.rp,on?11:9,'o-node'+(on?' on':' lk'));H({kt:1,t:'kpka',p:a.rp,r:20,id:cp.id,acc:a.id})}
+  for(const a of cp.acc)if(a.rp){const on=sel.acc===a.id,q=on&&cpDriveGeo(A.G,a);s+=(q?'<path d="'+pth(q.outline,1)+'" class="o-edge sel"/>':'<path d="'+pth([a.rp,a.p])+'" class="o-edge sel"/>')+dot(a.rp,on?11:9,'o-node'+(on?' on':' lk'));H({kt:1,t:'kpka',p:a.rp,r:20,id:cp.id,acc:a.id})}
   return s};
 // what a drag means: [operation, arguments, chip text]
 CPK.args=(d,p)=>{
@@ -8487,7 +8705,7 @@ CPK.args=(d,p)=>{
   if(h.t==='kpkc'){const P=cp.site.map(q=>q.slice());P[h.i]=CPK.snap(p,cp.site,h.i);return['parkSet',{id:h.id,site:P},sum()]}
   if(h.t==='kpke'){const P=cp.site.map(q=>q.slice());P.splice(h.i+1,0,CPK.snap(p,cp.site,-1));return['parkSet',{id:h.id,site:P},sum()]}
   if(h.t==='kpkd')return['parkSet',{id:h.id,dest:[round(p[0]*2)/2,round(p[1]*2)/2]},()=>'Destination: specialist bays gather here'];
-  if(h.t==='kpka'){const nr=cpNearRoad(A.G,p);if(!nr)return null;return['parkAccess',{id:h.id,set:{acc:h.acc,at:{road:nr.road,s:nr.s,side:nr.side}}},sum()]}
+  if(h.t==='kpka'){const nr=cpNearRoad(A.G,p);if(!nr)return null;if(CPK.pend&&CPK.pend.acc===h.acc)CPK.pend.dr=1;return['parkAccess',{id:h.id,set:{acc:h.acc,at:{road:nr.road,s:nr.s,side:nr.side}}},sum()]}
   if(h.t==='kpkb'){const r=cp.rows.find(x=>x.items.some(it=>it.id===h.item)),g=cpGeo(cp),b=g.bays.find(x=>x.id===h.item),dm=cpDim(r.ang),w=max(1,round(dot(sub(p,b.f0),r.u)/dm.p*10)/10);return['parkItem',{id:h.id,item:h.item,set:{w}},a=>'Width '+a.set.w.toFixed(1)+' m']}
   if(h.t==='kpkr'){const r=cp.rows.find(x=>x.id===h.row),len=max(2,round(dot(sub(p,r.o),r.u)*2)/2);return['parkRow',{id:h.id,row:h.row,len,fill:1},a=>{const c=cpOf(A.D,h.id),q=c&&c.rows.find(x=>x.id===h.row);return'Row '+a.len.toFixed(1)+' m · '+(q?q.items.filter(it=>it.t!=='void').length:0)+' places'}]}
   if(h.t==='kpkm'){const r=cp.rows.find(x=>x.id===h.row),mv=sub(p,d.p0),al=round(dot(mv,r.u)*4)/4;return['parkRow',{id:h.id,row:h.row,move:mul(r.u,al)},()=>'Moved '+al.toFixed(2)+' m along the aisle']}
@@ -8514,22 +8732,45 @@ CPK.ctx=()=>{
     it.push({l:'+ Crossing',on:()=>run('parkAisle',{seg:sg.id,x:{t:'zebra',u:CPK.xu(sg)}})},{l:'+ Hump',on:()=>run('parkAisle',{seg:sg.id,x:{t:'hump',u:CPK.xu(sg)}})});
     if(sg.x&&sg.x.length)it.push({l:'Remove last',on:()=>run('parkAisle',{seg:sg.id,unx:sg.x.length-1})});return it}
   if(sel.acc){const a=cp.acc.find(x=>x.id===sel.acc);if(!a){A.sel={t:'park',id:cp.id};return CPK.ctx()}
-    it.push(up,{l:({in:'Entry only',out:'Exit only',both:'Entry and exit'})[a.kind||'both']+' ▾',s:({in:'Entry',out:'Exit',both:'In and out'})[a.kind||'both'],ic:({in:'<path d="M12 4v14M7.500 13.500L12 18l4.500-4.500"/>',out:'<path d="M12 20V6M7.500 10.500L12 6l4.500 4.500"/>',both:'<path d="M8 4v14M4.500 14.500L8 18l3.500-3.500M16 20V6M12.500 9.500L16 6l3.500 3.500"/>'})[a.kind||'both'],on:()=>pickSheet('This entrance is',[['both','Entry and exit'],['in','Entry only'],['out','Exit only']].map(q=>({l:q[1],v:q[0],a:q[0]===(a.kind||'both')})),v=>{run('parkAccess',{set:{acc:a.id,kind:v}});refreshUI()})});
-    // the entrance treatment: three drawn choices; switching keeps the place, the direction and the gate
-    {const w=el('div','rtray'),cur=a.style||'D',th={D:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><path d="M20 10v12M15 18h4" stroke-width="1.1"/>',E:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><rect x="14" y="11" width="12" height="6" fill="#C98F7B" stroke="none"/><path d="M14 14h12M18 11v3M22 14v3" stroke="#B47A66" stroke-width=".7"/>',F:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><rect x="18.200" y="9" width="3.600" height="12" rx="1.800" fill="#A9BD7C" stroke-width="1"/>'};
-      for(const k of['D','E','F']){const b=RT.ib('<svg viewBox="0 0 40 24" style="width:44px;height:26px" fill="none" stroke="currentColor" stroke-linecap="round">'+th[k]+'</svg>',CPDRV[k].n,()=>{run('parkAccess',{set:{acc:a.id,style:k}})},{a:cur===k});w.appendChild(b)}
-      it.push({el:w});const q=cpDriveGeo(A.G,a);
-      if(q){it.push({l:'Width',step:{val:q.wl.toFixed(1)+' m',dec:()=>run('parkAccess',{set:{acc:a.id,w:f2(q.wl-0.2)}}),inc:()=>run('parkAccess',{set:{acc:a.id,w:f2(q.wl+0.2)}})}});
-        it.push({l:'Returns',step:{val:q.rad.toFixed(1)+' m',dec:()=>run('parkAccess',{set:{acc:a.id,r:f2(q.rad-0.2)}}),inc:()=>run('parkAccess',{set:{acc:a.id,r:f2(q.rad+0.2)}})}});
-        if(cur==='F'){it.push({l:'Island',step:{val:q.isl.toFixed(1)+' m',dec:()=>run('parkAccess',{set:{acc:a.id,iw:f2(q.isl-0.2)}}),inc:()=>run('parkAccess',{set:{acc:a.id,iw:f2(q.isl+0.2)}})}});
-          const il=a.il!=null?a.il:2.6;it.push({l:'Length',step:{val:il.toFixed(1)+' m',dec:()=>run('parkAccess',{set:{acc:a.id,il:f2(il-0.4)}}),inc:()=>run('parkAccess',{set:{acc:a.id,il:f2(il+0.4)}})}},{l:'Planted',a:a.plant!==0,on:()=>run('parkAccess',{set:{acc:a.id,plant:a.plant===0}})})}
-        if(cur==='E')it.push({l:'Paving: '+({brick:'brick',sand:'sandstone',charcoal:'charcoal',red:'red brick'})[a.mat||'brick']+' ▾',on:()=>pickSheet('Crossing paving',[['brick','Brick'],['sand','Sandstone'],['charcoal','Charcoal'],['red','Red brick']].map(o=>({l:o[1],v:o[0],a:o[0]===(a.mat||'brick')})),v=>{run('parkAccess',{set:{acc:a.id,mat:v}});refreshUI()})})}}
-    it.push({l:'Boom gate',a:!!a.gate,on:()=>run('parkAccess',{set:{acc:a.id,gate:!a.gate}})},{l:'Remove',warn:1,on:()=>{if(run('parkAccess',{remove:a.id})){A.sel={t:'park',id:cp.id};refreshUI()}}});
-    it.push({sep:1},{txt:a.gate?'Each car waits 4 s at the gate':'Drag to move it along the street'});return it}
+    // an entrance being placed: everything done to it so far is one step, until Done or Cancel
+    let P=CPK.pend;if(P&&P.acc===a.id){if(P.dr&&A.undo.length>P.n+1){A.undo.length=P.n+1;P.dr=0;$('b-undo').disabled=false}if(A.undo.length!==P.n+1)P=CPK.pend=null}else P=null;      // (P.dr: the step just made was made to this entrance, by its tray or by dragging it)
+    const set=o=>{const Q=CPK.pend&&CPK.pend.acc===a.id?CPK.pend:null;if(Q)Q.dr=1;const r=CPK.run('parkAccess',{id:cp.id,set:Object.assign({acc:a.id},o)});if(Q)Q.dr=0;return r},kind=a.kind||'both',T=cpTurns(a),q=cpDriveGeo(A.G,a),cur=a.style||'D';
+    it.push(P?{txt:'New entrance'}:up,{l:({in:'Entry only',out:'Exit only',both:'Entry and exit'})[kind]+' ▾',s:({in:'Entry',out:'Exit',both:'In and out'})[kind],ic:({in:'<path d="M12 4v14M7.500 13.500L12 18l4.500-4.500"/>',out:'<path d="M12 20V6M7.500 10.500L12 6l4.500 4.500"/>',both:'<path d="M8 4v14M4.500 14.500L8 18l3.500-3.500M16 20V6M12.500 9.500L16 6l3.500 3.500"/>'})[kind],on:()=>pickSheet('This entrance is',[['both','Entry and exit'],['in','Entry only'],['out','Exit only']].map(o=>({l:o[1],v:o[0],a:o[0]===kind})),v=>{set({kind:v});refreshUI()})});
+    // the entrance treatment: three drawn choices; switching keeps the place, the direction, the lanes, the turns and the gate
+    {const w=el('div','rtray'),th={D:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><path d="M20 10v12M15 18h4" stroke-width="1.1"/>',E:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><rect x="14" y="11" width="12" height="6" fill="#C98F7B" stroke="none"/><path d="M14 14h12M18 11v3M22 14v3" stroke="#B47A66" stroke-width=".7"/>',F:'<path d="M2 6h9a3 3 0 013 3v13M38 6h-9a3 3 0 00-3 3v13" stroke-width="1.6"/><rect x="18.200" y="9" width="3.600" height="12" rx="1.800" fill="#A9BD7C" stroke-width="1"/>'};
+      for(const k of['D','E','F']){const b=RT.ib('<svg viewBox="0 0 40 24" style="width:44px;height:26px" fill="none" stroke="currentColor" stroke-linecap="round">'+th[k]+'</svg>',CPDRV[k].n,()=>{set({style:k})},{a:cur===k});b.dataset.drv=k;w.appendChild(b)}
+      it.push({el:w})}
+    if(P)it.push({l:'Done',a:1,on:()=>{CPK.pend=null;refreshUI()}},{l:'Cancel',warn:1,on:CPK.cancel});
+    it.push({l:'Boom gate',a:!!a.gate,on:()=>set({gate:!a.gate})});
+    if(q){const dm=q.dm,stp=(l,val,dec,inc)=>it.push({l,step:{val,dec,inc}});
+      stp('Width',q.wl.toFixed(1)+' m',()=>set({w:f2(q.wl-0.2)}),()=>set({w:f2(q.wl+0.2)}));
+      stp('Angle',(a.ang||0)+'°',()=>set({ang:(a.ang||0)-5}),()=>set({ang:(a.ang||0)+5}));
+      stp('Returns',q.rad.toFixed(1)+' m',()=>set({r:f2(q.rad-0.2)}),()=>set({r:f2(q.rad+0.2)}));
+      // lanes and turns: only those the direction of the entrance has, and only the turns the street allows at all
+      if(kind!=='out')stp('Lanes in',String(dm.nin),()=>{if(dm.nin>1)set({nin:1})},()=>{if(dm.nin<2)set({nin:2})});
+      if(kind!=='in')stp('Lanes out',String(dm.nout),()=>{if(dm.nout>1)set({nout:1})},()=>{if(dm.nout<2)set({nout:2})});
+      const xr=cpCanCross(A.G,a),tg=k=>{const no=(a.no||[]).slice(),i=no.indexOf(k);if(i<0)no.push(k);else no.splice(i,1);set({no})};
+      for(const k of['li','ri','lo','ro']){if(kind===(k[1]==='i'?'out':'in')||(k[0]==='r'&&!xr))continue;it.push({l:CPTURN[k],a:T[k],on:()=>tg(k)})}
+      // how the footpath crosses: carried across level, or as a marked crossing; raised paving has its material (E)
+      if(cur==='E')it.push({l:'Paving: '+({brick:'brick',sand:'sandstone',charcoal:'charcoal',red:'red brick'})[a.mat||'brick']+' ▾',on:()=>pickSheet('Crossing paving',[['brick','Brick'],['sand','Sandstone'],['charcoal','Charcoal'],['red','Red brick']].map(o=>({l:o[1],v:o[0],a:o[0]===(a.mat||'brick')})),v=>{set({mat:v});refreshUI()})});
+      else if(q.y0!=null)it.push({l:'Crossing: '+(a.xing==='zebra'?'marked':'footpath')+' ▾',on:()=>pickSheet('Where the footpath crosses',[['plain','Footpath carried across'],['zebra','Marked crossing']].map(o=>({l:o[1],v:o[0],a:o[0]===(a.xing||'plain')})),v=>{set({xing:v});refreshUI()})});
+      if(cur==='F'){stp('Island',q.isl.toFixed(1)+' m',()=>set({iw:f2(q.isl-0.2)}),()=>set({iw:f2(q.isl+0.2)}));stp('Length',q.il.toFixed(1)+' m',()=>set({il:f2(q.il-0.4)}),()=>set({il:f2(q.il+0.4)}));it.push({l:'Planted',a:a.plant!==0,on:()=>set({plant:a.plant===0})})}}
+    if(!P)it.push({l:'Remove',warn:1,on:()=>{if(run('parkAccess',{remove:a.id})){A.sel={t:'park',id:cp.id};refreshUI()}}});
+    {const f=(g.conf||[]).find(x=>x.acc===a.id);it.push({sep:1},{txt:f?f.t:a.gate?'Each car waits 4 s at the gate':'Drag to move it along the street'})}return it}
   it.push({l:'Requirements',on:CPK.req},{l:'Layout '+((cp.alt||0)%(cp.alts||1)+1)+' of '+(cp.alts||1)+' ▸',on:()=>run('parkGen',{mode:'next'})});
   it.push({l:'Reflow',on:()=>run('parkGen',{mode:'reflow'})},{l:'Regenerate',on:()=>run('parkGen',{mode:'regen'})},{l:'Reset',on:()=>run('parkGen',{mode:'reset'})});
-  it.push({l:'+ Entrance',a:KT.road==='pkacc',on:()=>{KT.road=KT.road==='pkacc'?null:'pkacc';refreshUI();if(KT.road)toast('Tap the street where the new entrance goes')}});
+  it.push({l:'+ Entrance',a:KT.road==='pkacc',on:()=>{KT.road=KT.road==='pkacc'?null:'pkacc';CPK.hv=null;refreshUI();if(KT.road)toast('Tap the street where the new entrance goes')}});
   it.push({l:'Delete',warn:1,on:()=>{if(run('parkRemove',{})){A.sel=null;refreshUI()}}},{sep:1},{txt:CPK.summary(cp)});return it};
+/* ---- entrances: placing, previewing, refusing ---- */
+// an operation on the car park; when it is refused for want of room the geometry in conflict is shown on the map with the reason
+CPK.run=(op,a)=>{const o=KT.run(op,a),e=KT.err;clearTimeout(CPK.cft);CPK.conf=!o&&e&&e.conf?{geo:e.conf,t:e.err}:null;if(CPK.conf){CPK.cft=setTimeout(()=>{CPK.conf=null;renderOverlay()},7000)}renderOverlay();return o};
+// + Entrance, then a tap beside a street: a working entrance at once. It stays in hand (one undo step, whatever is done to it) until Done; Cancel puts everything back.
+CPK.place=p=>{const sel=A.sel;CPK.hv=null;if(!sel||sel.t!=='park'){KT.road=null;return refreshUI()}const n=A.undo.length,o=CPK.run('parkAccess',{id:sel.id,add:{p}});
+  if(!o)return refreshUI();const cp=cpOf(A.D,sel.id),a=cp.acc[cp.acc.length-1];KT.road=null;CPK.pend={id:cp.id,acc:a.id,n};A.sel={t:'park',id:cp.id,acc:a.id};refreshUI()};
+CPK.cancel=()=>{const P=CPK.pend;CPK.pend=null;if(!P||A.undo.length<=P.n)return refreshUI();A.D=JSON.parse(A.undo[P.n]);A.undo.length=P.n;A.sel={t:'park',id:P.id};rebuild();saveLocal();queueTest();refreshUI()};
+CPK.hover=p=>{const sel=A.sel,cp=sel&&sel.t==='park'&&cpOf(A.D,sel.id),nr=cp&&cpNearRoad(A.G,p);if(!nr||nr.dist>30){if(CPK.hv){CPK.hv=null;renderOverlay()}return}
+  const R=A.G.roads[nr.road],x={id:'_hv',road:nr.road,side:nr.side,kind:'both'};x.s=cpAccSlide(R,nr.s,cpAccDim(x).hw+2.4);const key=x.road+'/'+x.side+'/'+x.s;if(CPK.hv&&CPK.hv.key===key)return;
+  const t={site:cp.site,segs:cp.segs,acc:[x]};cpAccFix(A.G,t);CPK.hv={key,q:cpDriveGeo(A.G,x),bad:cpDriveCheck(A.G,A.D,t,x)};renderOverlay()};
 CPK.xu=sg=>{const n=(sg.x||[]).length;return[0.5,0.25,0.75,0.12,0.88][n%5]};
 /* ---- requirements: a small card beside the map; every change reflows the car park at once ---- */
 CPK.req=()=>{
@@ -8846,7 +9087,7 @@ CS.tray=()=>{const w=el('div','xs'),R=A.G.roads[CS.road],tot=CS.st.reduce((t,q)=
   return w};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.9e2a9c9',reg:null};
+const APP={v:'1.0',build:'2026-12-30.a95b898',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
