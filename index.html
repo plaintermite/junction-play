@@ -443,15 +443,15 @@ function pip(p,poly){
 function polyArea(p){let a=0;for(let i=0,j=p.length-1;i<p.length;j=i++)a+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return a/2}
 function centroid(p){let x=0,y=0;for(const q of p){x+=q[0];y+=q[1]}return[x/p.length,y/p.length]}
 // drop points that sit on the line between their neighbours (keeps SVG paths short)
+// Drops points a line can do without: every point left out lies within tol of the line that is drawn. Where it doubles back, the turn stays.
 function simp(p,tol){
-  if(p.length<3)return p;const o=[p[0]];tol=tol||0.012;
-  for(let i=1;i<p.length-1;i++){
-    const a=o[o.length-1],b=p[i],c=p[i+1],ax=c[0]-a[0],ay=c[1]-a[1],l=hypot(ax,ay);
-    if(l<1e-6){o.push(b);continue}
-    const d=abs(ax*(b[1]-a[1])-ay*(b[0]-a[0]))/l;
-    if(d>tol||((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))<0)o.push(b);
+  const n=p.length;if(n<3)return p;tol=tol||0.004;const o=[p[0]];let a=0;
+  for(let i=1;i<n-1;i++){
+    const A=p[a],b=p[i],c=p[i+1],ax=c[0]-A[0],ay=c[1]-A[1],l=hypot(ax,ay);let keep=l<1e-6||(b[0]-A[0])*(c[0]-b[0])+(b[1]-A[1])*(c[1]-b[1])<0;
+    for(let q=a+1;q<=i&&!keep;q++)if(abs(ax*(p[q][1]-A[1])-ay*(p[q][0]-A[0]))/l>tol)keep=true;
+    if(keep){o.push(b);a=i}
   }
-  o.push(p[p.length-1]);return o;
+  o.push(p[n-1]);return o;
 }
 function pth(p,close){
   if(!p.length)return'';let s='M'+f2(p[0][0])+' '+f2(p[0][1]);
@@ -2173,8 +2173,8 @@ function sampleRoad(G,R){
       const a=n[i],b=n[i+1];ex.push(a.s);if(!b)continue;
       const sp=b.s-a.s;
       if(a.t==='h')ex.push(b.s-0.02);
-      else if(a.t!=='l'&&sp<12&&abs(b.d-a.d)>0.05){
-        const k=a.t[0]==='r'?10:6;
+      else if(a.t!=='l'&&sp<24&&abs(b.d-a.d)>0.05){
+        const k=clamp(ceil(sqrt(abs(b.d-a.d)*150)),a.t[0]==='r'?10:6,18);      // (a bend is drawn within 5 mm of its curve)
         for(let q=1;q<k;q++){let u=q/k;if(a.t==='ra')u=u*u;else if(a.t==='rb')u=1-(1-u)*(1-u);ex.push(a.s+sp*u)}
       }
     }
@@ -2197,13 +2197,16 @@ function sampleRoad(G,R){
     for(let j=0;j<n;j++){const a=max(0,S[j]-0.4),b=min(R.L,S[j]+0.4),mk=b-a>1e-6?clamp((edgeD(r.edges[ek],b)-edgeD(r.edges[ek],a))/(b-a),-0.7,0.7):0,mb=b-a>1e-6?(edgeD(r.edges[ek+sg],b)-edgeD(r.edges[ek+sg],a))/(b-a):0,m=abs(mb)<abs(mk)?mb:mk;f[j]=sqrt(1+m*m);if(f[j]>1.0015)any=true}
     // where this road carries on into another through a transition node, both roads use one slope at the node (the mean of the
     // two kerbs' slopes there), reached over the last 3 m, so their strips still meet at one width and their outer lines at one point
+    let ta=0,tb=0;
     for(const E of['a','b']){const jid=r[E].j;if(!jid||!r.edges.some(e=>e._m&&e._m[E]))continue;const q=G.D.roads.find(x=>x!==r&&(x.a.j===jid||x.b.j===jid));if(!q)continue;
       const nE=q.a.j===jid?'a':'b',nsd=nE!==E?sd:1-sd,qs=q.strips,qn=qs.length;let c2=0;while(c2<qn&&USE[qs[nsd?qn-1-c2:c2].use].lvl)c2++;if(!c2||c2===qn)continue;
       const me=q.edges.find(e=>e._m&&e._m[nE]),Lq=me?me._m[nE].L:(G.roads[q.id]?G.roads[q.id].L:null);if(Lq==null)continue;
       const e2=q.edges[nsd?q.edges.length-1-c2:c2],sl=(e,L,En)=>{const s0=En==='a'?0:L-0.4;return clamp((edgeD(e,s0+0.4)-edgeD(e,s0))/0.4,-0.7,0.7)},mN=(abs(sl(r.edges[ek],R.L,E))+abs(sl(e2,Lq,nE)))/2,fN=sqrt(1+mN*mN),fE=f[E==='a'?0:n-1];
-      for(let j=0;j<n;j++){const d=E==='a'?S[j]:R.L-S[j];if(d<3){f[j]+=(fN-fE)*(1-d/3);if(f[j]>1.0015)any=true}}}
-    if(!any)continue;const w0=[];for(let q=1;q<=c;q++){const e=ek+sg*q,e0=ek+sg*(q-1),w=new Float64Array(n);for(let j=0;j<n;j++)w[j]=(R.D[e][j]-R.D[e0][j])*sg;w0.push(w)}
-    for(let q=1;q<=c;q++){const e=ek+sg*q,e0=ek+sg*(q-1);for(let j=0;j<n;j++)R.D[e][j]=R.D[e0][j]+sg*w0[q-1][j]*f[j]}}
+      if(E==='a')ta=1;else tb=1;for(let j=0;j<n;j++){const d=E==='a'?S[j]:R.L-S[j];if(d<3){f[j]+=(fN-fE)*(1-d/3);if(f[j]>1.0015)any=true}}}
+    if(!any)continue;const D0=R.D.map(d=>Float64Array.from(d)),w0=[],sl=q=>{const E=r.edges[ek+sg*q],o=new Float64Array(n);for(let j=0;j<n;j++){const a=max(0,S[j]-0.4),b=min(R.L,S[j]+0.4);o[j]=b-a>1e-6?min(0.7,abs(edgeD(E,b)-edgeD(E,a))/(b-a)):0}return o};for(let q=1;q<=c;q++){const e=ek+sg*q,e0=ek+sg*(q-1),w=new Float64Array(n);for(let j=0;j<n;j++)w[j]=(R.D[e][j]-R.D[e0][j])*sg;w0.push(w)}
+    for(let q=1;q<=c;q++){const e=ek+sg*q,e0=ek+sg*(q-1);if(q===1){for(let j=0;j<n;j++)R.D[e][j]=R.D[e0][j]+sg*w0[0][j]*f[j];continue}
+      // (a line further back that runs straight on where the kerb bends takes up the difference: it moves only as far as it bends too)
+      const m0=sl(q-1),m1=sl(q),own=D0[e],pre=D0[e0];for(let j=0;j<n;j++){const near=1-clamp(min(ta?S[j]:9,tb?R.L-S[j]:9)/3,0,1),rho=max(near,min(1,(m1[j]+0.002)/(m0[j]+0.002))),fq=1+(f[j]-1)*rho;R.D[e][j]=own[j]+(R.D[e0][j]-pre[j])*rho+sg*w0[q-1][j]*(fq-1)}}}
   for(let i=0;i<ne;i++){const d=R.D[i],p=new Array(n);for(let j=0;j<n;j++)p[j]=qAt(R,j,d[j]);R.P.push(p)}
   // which samples of each strip sit under a blocking Surface treatment
   R.blk=r.strips.map((st,k)=>{
@@ -2712,7 +2715,7 @@ function blunt(poly,w){
 }
 // A closed outline drawn in by w metres all round (null when nothing is left of it).
 function insetRing(poly,w){
-  const P=simp(poly.concat([poly[0]]),0.02).slice(0,-1),n=P.length,sg=polyArea(P)>0?1:-1,R=P.concat([P[0]]),on=[];if(n<3)return null;
+  const P=simp(poly.concat([poly[0]]),0.006).slice(0,-1),n=P.length,sg=polyArea(P)>0?1:-1,R=P.concat([P[0]]),on=[];if(n<3)return null;
   // every side moved in along its own normal, in short pieces; what then lies nearer the outline than w is past a corner and is dropped
   for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n],L=dist(a,b);if(L<1e-6)continue;const u=unit(sub(b,a)),v=mul([-u[1]*sg,u[0]*sg],w),m=max(1,ceil(L/0.25));
     for(let q=0;q<=m;q++){const p=add(mix(a,b,q/m),v);on.push({p,u,i,ok:polyDist(p,R)>=w-0.02&&pip(p,P)})}}
@@ -4004,10 +4007,14 @@ function xStages(G,x){
   const R=x.R,r=R.m,sm=(x.s0+x.s1)/2,j=jNear(R,sm),ns=r.strips.length;
   x.sm=sm;x.stages=[];x.dL=R.D[0][j];x.dR=R.D[ns][j];
   if(x.type==='signal')x.sig={state:'veh',t:0,call:0};
+  // A crossing laid only over what lies between the footpath and an island it can end on goes to that island and no further.
+  let k0=0,k1=ns;if(x.strips&&!x.arm){const on=[],dr=[];r.strips.forEach((st,k)=>{if(USE[st.use].drive&&wAt(R,k,j)>0.2){dr.push(k);if(x.strips.has(st.id))on.push(k)}});
+    if(on.length&&on.length<dr.length)for(const sg of[-1,1]){const inn=sg<0?on[on.length-1]+1:on[0]-1;if(dr.some(k=>sg<0?k<inn&&!on.includes(k):k>inn&&!on.includes(k)))continue;let q=inn;while(q>=0&&q<ns&&wAt(R,q,j)<0.2)q-=sg;
+      if(q<0||q>=ns||!R.blk[q][j]||wAt(R,q,j)<1.2)continue;x.part={sg,k:q};if(sg<0){k1=q+1;x.dR=(R.D[q][j]+R.D[q+1][j])/2}else{k0=q;x.dL=(R.D[q][j]+R.D[q+1][j])/2}break}}
   const jsig=x.JN&&x.JN.m.ctrl==='signals'&&!x.JN.rb;
   let cur=null;
   const close=()=>{if(cur&&cur.lanes.length){cur.type=x.JN&&x.JN.prot&&cur.lanes.every(l=>l.seg.lane.use==='bike')?(x.type==='un'?'un':'zebra'):jsig?'jsig':x.type==='signal'?'signal':(x.type==='zebra'&&cur.all)?'zebra':'un';x.stages.push(cur)}cur=null};
-  for(let k=0;k<ns;k++){
+  for(let k=k0;k<k1;k++){
     const w=wAt(R,k,j);if(w<0.2)continue;
     const st=r.strips[k],U=USE[st.use],refuge=(U.lvl&&w>=1)||R.blk[k][j];
     if(refuge){close();continue}
@@ -4117,14 +4124,15 @@ function netStops(G,net){
       }
     }
     if(s.kind==='lane'){
-      const pre=s.R.id+'/'+s.lane.st.id+'/',r=s.R.m,k=s.lane.k,nb=[k-1,k+1].filter(q=>q>=0&&q<r.strips.length).map(q=>s.R.id+'/'+r.strips[q].id+'/');
+      const pre=s.R.id+'/'+s.lane.st.id+'/',r=s.R.m,k=s.lane.k;
       let kc=null;const seen={};
       for(let i=0;i<s.st.length;i++){
         const ci=floor((s.st[i]+(s.lane.dir>0?1e-3:-1e-3))/CELL),t=G.cellT[pre+ci];
         if(t&&t.kc){if(!kc)kc={pos:max(0.3,s.cum[i]-0.8),k:'kc',end:s.cum[i],box:1};kc.end=s.cum[i]}else if(kc){s.stops.push(kc);kc=null}
         // kerbside stops: a bus stop cell on this lane or the strip beside it, a platform beside a tram track
         const tram=s.lane.use==='tram';if((!tram&&!s.perm.bus)||seen[ci])continue;
-        const own=G.cellT[pre+ci],nbHit=nb.map((q,qi)=>({t:G.cellT[q+ci],st:r.strips[[k-1,k+1].filter(x=>x>=0&&x<r.strips.length)[qi]]})).find(o=>o.t&&(o.t.kerb==='platform'||(!tram&&o.t.kerb==='busstop')));
+        const own=G.cellT[pre+ci],jx=jNear(s.R,s.st[i]),beside=o=>{let q=k+o;while(r.strips[q]&&wAt(s.R,q,jx)<0.2)q+=o;return r.strips[q]},      // (a strip that has run out here is nobody's neighbour)
+          nbHit=[beside(-1),beside(1)].filter(Boolean).map(st=>({t:G.cellT[s.R.id+'/'+st.id+'/'+ci],st})).find(o=>o.t&&(o.t.kerb==='platform'||(!tram&&o.t.kerb==='busstop')));
         // a stop marked on a bus bay belongs to the bay: buses pull in there, not in the lane beside it
         if(nbHit&&nbHit.t.kerb==='busstop'&&nbHit.st.use==='bus'&&s.lane.use!=='bus'){s.avoidBus=1;continue}
         const hit=(own&&own.kerb==='busstop'?own:null)||(nbHit&&nbHit.t);
@@ -4159,7 +4167,7 @@ function buildPed(G){
       for(let q=sg<0?0:ns-1;q>=0&&q<ns;q-=sg){const u=r.strips[q].use;if(u==='walk'){k=q;break}if(!USE[u].lvl)break}
       if(k<0)continue;
       const mid=j=>mix(R.P[k][j],R.P[k+1][j],0.5),marks=[{s:R.sA,end:'a'},{s:R.sB,end:'b'}];
-      for(const x of G.net.xings)if(x.R===R)marks.push({s:x.sm,x});
+      for(const x of G.net.xings)if(x.R===R&&(!x.part||x.part.sg===sg))marks.push({s:x.sm,x});
       for(const d of(G.base.dests||[]))if(d.road===R.id&&d.side===sg)marks.push({s:clamp(d.s,R.sA+1,R.sB-1),dest:d});
       marks.sort((a,b)=>a.s-b.s);
       let pn=null,pj=0;const side={k,nodes:[]};R.side[sg]=side;
@@ -4184,17 +4192,24 @@ function buildPed(G){
     });
   }
   for(const x of G.net.xings){
+    if(x.part&&x.nodes&&x.nodes[x.part.sg]){      // to an island: people waiting for a bus or tram there stand along it
+      const R=x.R,q=x.part.k,j=jNear(R,x.sm),mid=i=>mix(R.P[q][i],R.P[q+1][i],0.5),nd=node(mid(j)),pre=k=>k>=0&&k<R.m.strips.length?R.id+'/'+R.m.strips[k].id+'/':null;nd.R=R;nd.s=x.sm;x.nodes[-x.part.sg]=nd;
+      const stopAt=s=>{for(let k=q-3;k<=q+3;k++){const p=pre(k),t=p&&G.cellT[p+floor(s/CELL)];if(t&&(t.kerb==='busstop'||t.kerb==='platform'))return 1}return 0};
+      let pn=nd;for(const o of[-1,1]){pn=nd;for(let i=1;i<=5;i++){const s=x.sm+o*(1.2+i*1.4),z=jNear(R,s);if(s<R.sA+1||s>R.sB-1||!R.blk[q][z]||wAt(R,q,z)<1.2||!stopAt(s))break;const c=mid(z),n2=node([c[0],c[1]]);n2.R=R;n2.s=s;n2.stop=1;edge(pn,n2,{});anc('S'+x.id,n2);pn=n2}}
+    }
     const a=x.nodes&&x.nodes[-1],b=x.nodes&&x.nodes[1];if(!a||!b)continue;
     const e=edge(a,b,{x});
     // stage limits measured from the left node along the crossing
-    const j=jNear(x.R,x.sm),ka=x.R.side[-1].k,kb=x.R.side[1].k,d0=(x.R.D[ka][j]+x.R.D[ka+1][j])/2,d1=(x.R.D[kb][j]+x.R.D[kb+1][j])/2,sc=e.len/((d1-d0)||1);
+    const j=jNear(x.R,x.sm),ka=x.part&&x.part.sg>0?x.part.k:x.R.side[-1].k,kb=x.part&&x.part.sg<0?x.part.k:x.R.side[1].k,d0=(x.R.D[ka][j]+x.R.D[ka+1][j])/2,d1=(x.R.D[kb][j]+x.R.D[kb+1][j])/2,sc=e.len/((d1-d0)||1);
     for(const st of x.stages){st.ua=(st.a-d0)*sc;st.ub=(st.b-d0)*sc;for(const ln of st.lanes)ln.u=(ln.dc-d0)*sc}
     x.edge=e;
   }
   // an open place: people walk between its road ends too, wherever footpaths join them
   G.net.autoPed=null;if(G.base.auto){const c=new Map;let n=0;for(const s of N){if(c.has(s))continue;n++;const q=[s];c.set(s,n);while(q.length)for(const e of q.pop().e)for(const v of[e.a,e.b])if(!c.has(v)){c.set(v,n);q.push(v)}}
     const K=Object.keys(ped.anchor).filter(k=>k[0]==='N'),one=(a,b)=>ped.anchor[a].concat(ped.anchor[b]).every(x=>c.get(x)===c.get(ped.anchor[a][0]));G.net.autoPed=[];
-    for(let i=0;i<K.length;i++)for(let k=i+1;k<K.length;k++)if(one(K[i],K[k]))G.net.autoPed.push({a:K[i],b:K[k],rate:round(120/(K.length-1)),key:K[i]+'-'+K[k]})}
+    for(let i=0;i<K.length;i++)for(let k=i+1;k<K.length;k++)if(one(K[i],K[k]))G.net.autoPed.push({a:K[i],b:K[k],rate:round(120/(K.length-1)),key:K[i]+'-'+K[k]});
+    // passengers: to each island stop from every way in, and away from it
+    for(const S of Object.keys(ped.anchor))if(S[0]==='S'){const I=K.filter(k=>one(k,S));for(const k of I){const rate=max(4,round(60/I.length));G.net.autoPed.push({a:k,b:S,rate,key:k+'-'+S},{a:S,b:k,rate,key:S+'-'+k})}}}
 }
 function pedRoute(G,a,b){
   const N=G.ped.N,dist_=new Float64Array(N.length).fill(1e18),prev=new Array(N.length),done=new Uint8Array(N.length);
@@ -4391,6 +4406,8 @@ class Sim{
       else if(g.t>wd/1.2+1){g.state='veh';g.t=0}
     }
   }
+  // is a bus or a tram standing at this place?
+  atStop(p){for(const s of this.G.net.segs)for(const v of s.veh)if((v.cls==='bus'||v.cls==='tram')&&v.v<0.3&&dist(polyAt(s.pts,s.cum,max(0,v.pos-v.len/2)),p)<14)return true;return false}
   // vehicles moving up to the line on this step's green movements (flow) and standing at the line on its red ones (wait)
   flowWait(JN,p){let f=0,w=0;for(const A of JN.arms)for(const s of A.in)for(const v of s.veh){const nx=v.next;if(s.len-v.pos>50||!nx||nx.kind!=='conn'||!nx.sig)continue;if(p.m.indexOf(A.R.id+':'+nx.turn)>=0){if(v.v>1)f++}else if(v.v<1)w++}return[f,w]}
   // the running step ends now: amber, all red, then the next step
@@ -4934,6 +4951,8 @@ class Sim{
       const c=polyAt(e.pts,e.cum,st.fwd?p.u:e.len-p.u),o=st.fwd?p.off:-p.off;p.xy=[c[0]-c[3]*o,c[1]+c[2]*o];
       if(p.u>=e.len){
         this.pedOff(p);
+        // at a stop people wait for the bus or tram and step on when it stands there
+        if(p.k===p.path.length-1&&(st.fwd?e.b:e.a).stop&&(p.hold=(p.hold||0)+dt)<150&&!this.atStop((st.fwd?e.b:e.a).p)){p.u=e.len;continue}
         p.u-=e.len;p.k++;
         if(p.k>=p.path.length){P.splice(q,1);this.add('pdone',1)}
       }
@@ -6104,10 +6123,32 @@ const PRESETS=[
     const w=wAt(R,q,j);squeeze(A.D,r,R.L,s-7,s+7,sg<0?k.dl+w:k.dl,sg<0?k.dr:k.dr-w,3);
     A.G=buildGeo(A.D,A.base);surfStrip(A.G.roads[R.id],sg<0?q+1:q-1,round(s-6),12,'busstop')}},
  {id:'floating',n:'Floating bus stop',g:'Transit',on:'road',run(l){
-    // a raised island between the bike lane and the traffic lane: the bike lane passes behind the stop
-    const R=l.R,D=A.D,r=R.m,sg=l.d<0?-1:1,k=kerbs(R,l.s),q=sg<0?k.a:k.b-1,s=clampS(R,l.s,13);if(r.strips[q].use!=='bike')return toast('A floating stop needs a kerbside bike lane on this side. Add bike lanes first');
-    const kk=insertStrip(D,r,sg<0?q+1:q,'reserve');openStrip(D,r,kk,1.8,s-8,s+8,'widen',R.L,4,null,null,sg);K.dress(D,r.id,r.strips[kk].id,'s');   // the bike lane swings behind the island, into the verge
-    A.G=buildGeo(D,A.base);surfStrip(A.G.roads[R.id],sg<0?kk+1:kk-1,round(s-6),12,'busstop')}},
+    // A raised island between the cycleway and the traffic. The cycleway bends behind it, into the nature strip and then the footpath, with
+    // a raised zebra over it to reach the island, a shelter there and the stop marked beside it. A separator already standing there is
+    // widened into the island; a painted buffer gives way to it.
+    const R=l.R,D=A.D,r=R.m,sg=l.d<0?-1:1,HL=8,s=clampS(R,l.s,HL+7),j=jNear(R,s),n0=r.strips.length;let q=-1;
+    for(let i=sg<0?0:n0-1;i>=0&&i<n0;i-=sg){if(wAt(R,i,j)<0.3||USE[r.strips[i].use].lvl&&r.strips[i].use!=='reserve')continue;if(r.strips[i].use==='bike')q=i;break}
+    if(q<0)return toast('A floating stop needs a kerbside bike lane on this side. Add bike lanes first');
+    if(R.sB-R.sA<2*HL+14)return toast('This street is too short for a floating stop');
+    while(r.strips[q-sg]&&r.strips[q-sg].use==='bike')q-=sg;      // (a two-way cycleway goes behind it whole)
+    const inn=r.strips[q-sg],w0=inn&&inn.use==='reserve'&&!inn.ext?wAt(R,q-sg,j):0,up=w0>0&&K.raisedStrip(D,R.id,inn.id),W=max(2.4,up?w0:0);
+    // kerbside parking there gives way to a bay in the road where the bus pulls in, clear of the traffic behind it
+    let pk=q-sg;if(w0>0)pk-=sg;const ps=r.strips[pk]&&r.strips[pk].use==='park'?r.strips[pk]:null,pw=ps?wAt(R,pk,j):0,ex=ps?max(0,2.9-pw):0;
+    // what this needs beyond the room already there comes from the nature strip, then from footpath over 1.8 m, then from outside
+    const need=W-w0,spare={};let rem=need+ex;for(let i=q+sg;i>=0&&i<n0;i+=sg){const u=r.strips[i].use,v=wAt(R,i,j);spare[r.strips[i].id]=u==='verge'?v:u==='walk'?max(0,v-1.8):0;rem-=spare[r.strips[i].id]}
+    if(rem>0.05&&!A.base.free)return toast('There is not enough nature strip and footpath here for the cycleway to pass behind a stop');
+    const T=max(6,3*(need+ex)),ix=st=>r.strips.indexOf(st),oe=k=>sg<0?k:k+1,ie=k=>sg<0?k+1:k,bst=r.strips[q];
+    // moves the outer edge of strip k and everything beyond it outward
+    const push=(k,by)=>{for(let i=oe(k);i>=0&&i<r.edges.length&&by>0.01;i+=sg){edgeShift(D,r.edges[i],s-HL,s+HL,sg*by,T,R.L);const st=r.strips[sg<0?i-1:i],c=st?min(by,spare[st.id]||0):0;if(c){spare[st.id]-=c;by-=c}}};
+    const isl0=up?inn:null;let isl=isl0,bay=null;
+    if(ps){const k=insertStrip(D,r,oe(ix(ps)),'bus',sg<0?1:-1);bay=r.strips[k];bay.fin='asph';edgeShift(D,r.edges[ie(k)],s-HL,s+HL,-sg*pw,T,R.L);push(k,ex)}
+    if(!up){const k=insertStrip(D,r,ie(ix(bst)),'reserve');isl=r.strips[k];K.dress(D,r.id,isl.id,'s');if(w0>0)edgeShift(D,r.edges[ie(k)],s-HL,s+HL,-sg*w0,T,R.L)}
+    push(ix(isl),need);const kk=ix(isl);q=ix(bst);
+    A.G=buildGeo(D,A.base);const R2=A.G.roads[R.id],bk=[];let m=kk-sg;while(r.strips[m]&&wAt(R2,m,jNear(R2,s))<1.7)m-=sg;
+    if(r.strips[m]&&!USE[r.strips[m].use].lvl)surfStrip(R2,m,round(s-6),12,'busstop');
+    for(let i=q;r.strips[i]&&r.strips[i].use==='bike';i+=sg)bk.push(r.strips[i].id);
+    surfAdd({use:'rzebra',band:{road:R.id,a:bk[0],b:bk[bk.length-1],s0:round(s-1.5),s1:round(s-1.5)+3}});
+    const js=jNear(R2,s+4.6),p=ptAt(R2,s+4.6,(R2.D[kk][js]+R2.D[kk+1][js])/2+sg*0.15),b=polyAt(R2.al,R2.cum,s+4.6,R2.tg);D.objs.push({id:'o'+(D.uid++),t:'shelter',x:f2(p[0]),y:f2(p[1]),r:f2(atan2(b[3],b[2]))})}},
  {id:'tramstop',n:'Tram stop with platforms',g:'Transit',on:'road',run(l){
     // a raised platform on the outer side of each track: the separator there (or a new one) opens to 2.4 m and the lanes swing out round it
     const R=l.R,D=A.D,r=R.m,W=2.4,HL=15,s=clampS(R,l.s,HL+12);let tk=[];r.strips.forEach((st,k)=>{if(st.use==='tram'&&wAt(R,k,l.j)>2)tk.push(k)});if(!tk.length)return toast('A tram stop goes on a street with tram tracks');
@@ -6960,6 +7001,9 @@ function renderStatic(){
     if(hb){f1=max(E0,min(E1,hb.s)-15);f1=max(E0,f1-u(f1))}if(ha){f0=min(E1,max(E0,ha.s)+15);f0=min(E1,f0+((D0[0]-u(f0))%D0[1]+D0[1])%D0[1])}
     if(f1-f0<D0[1])return solid(E0,E1);
     return(ha?solid(E0,f0):'')+put(f0,f1,ph+f0-s0)+(hb?solid(f1,E1):'')};
+  // the kerb behind a planted strip. Where the strip runs out to nothing beside the carriageway, it and the street's kerb are one
+  const backKerb=(R,k,a,b,o)=>{const q=R.m.strips[k+(o?-1:1)],L=stripPolyC(R,k,a,b,o);if(!q||USE[q.use].lvl)return L;let any=0;for(let j=a;j<=b;j++)if(wAt(R,k,j)<KERB.w/2)any=1;if(!any)return L;
+    const full=[];for(let j=a;j<=b;j++)full.push(wAt(R,k,j)<KERB.w/2?ptAt(R,R.S[j],R.D[k+1-o][j]+(o?1:-1)*KERB.w/2):R.P[k+o][j]);return simp(full)};
   const SX=KERB.sx*SIDE.sx(),SY=KERB.sy,KB=[],MT=[],DR=[],VE=[],EG=[],SD=[],off=[],shade=p=>{if(p.length>1)ks+=path(pth(p.concat(p.map(q=>[q[0]+SX,q[1]+SY]).reverse()),1),'a-shade')},mask=p=>{if(p.length>2)mk+='<path d="'+pth(p,1)+'"/>'};
   // junction footpath wedges, then junction asphalt with the kerb as an outer band
   for(const JN of G.jl){
@@ -6972,7 +7016,7 @@ function renderStatic(){
       if(max(Cn.wv[0],Cn.wv[1])>0.05){surf(vf,kp.concat(rev(e1)));if(/grass|bed|mulch|soil/.test(vf))VE.push(e1.map((p,i)=>{      // (where the strip runs out, its back kerb and the street's become one)
         let c=null,bd=1e9;for(let q=1;q<kp.length;q++){const a=kp[q-1],v=sub(kp[q],a),t=clamp(dot(sub(p,a),v)/(dot(v,v)||1),0,1),z=add(a,mul(v,t)),d=dist(z,p);if(d<bd){bd=d;c=z}}
         if(bd>=KERB.w/2||!c)return p;const b=bk[min(bk.length-1,round(i/(e1.length-1||1)*(bk.length-1)))];return dist(b,c)>0.3?add(c,mul(unit(sub(b,c)),KERB.w/2)):p}))}
-      surf(wf,e1.concat(rev(bk)));                                    // the footpath: one band of constant width, nothing paved behind it
+      surf(wf,e1.concat(rev(bk)));xo+=path(pth(bk),'s-bed',' style="fill:none;stroke-width:.03"');      // the footpath: one band of constant width, nothing paved behind it; its back edge carries the same fine line as along the streets
       if(Cn.prop&&Cn.prop!==Cn.back&&Cn.prop.length>1)surf('f-grass',bk.concat(rev(Cn.prop)));      // ground left between the footpath and a property line that cannot move: planted
       // paving joints carry on round the corner: evenly spaced between the last joint on one street and the first on the next,
       // each one square to the path and running from the nature strip to the property line
@@ -6980,7 +7024,7 @@ function renderStatic(){
         for(let q=1;q<nj;q++){const s=-ga+q*S/nj;if(s<0.2||s>L-0.2)continue;const c=polyAt(m,cm,s),nn=mul(rgt([c[2],c[3]]),Cn.side),h1=rayHit(c,mul(nn,-1),e1),h2=rayHit(c,nn,bk);
           if(h1!=null&&h2!=null&&h1+h2>=0.9&&h1<fw&&h2<fw+2.2)fj+=pth([[c[0]-nn[0]*h1,c[1]-nn[1]*h1],[c[0]+nn[0]*h2,c[1]+nn[1]*h2]])}}
     });
-    jd+=path(JN.poly2.length>2?pth(JN.poly2,1):'','j-asph')+(JN.cyc?cycSurf(JN):'');mask(JN.poly2);for(const fc of JN.faces||[])if(fc.link&&fUp(fc.t))if(fc.link.a===fc.link.b)shade(fc.poly);else{const h=fc.poly.length>>1;shade(fc.poly.slice(0,h));shade(fc.poly.slice(h))}      // (ground that carries a strip on casts its shadow with the strip's own)
+    jd+=path(JN.poly2.length>2?pth(JN.poly2,1):'','j-asph')+(JN.cyc?cycSurf(JN):'');mask(JN.poly2);for(const fc of JN.faces||[])if(fc.link&&fUp(fc.t))rs+=KERB.shadow(pth(fc.poly,1));      // (ground that carries a strip on casts the strip's own shadow, over whatever is painted there)
     // a street with no carriageway opens no gap in the kerb it meets: the two corners beside it are one straight run
     const shut=JN.arms.filter(q=>q.closed&&dist(q.pL,q.pR)<0.3).map(q=>mix(q.pL,q.pR,0.5));
     for(const Cn of JN.corners){
@@ -7032,12 +7076,12 @@ function renderStatic(){
         else if(U.lvl)surf('f-'+(st.fin||U.fin||'asph'),lap(sp,k));
         else cs+=path(d,'f-'+(st.fin||U.fin||'asph'));
         // a planted strip is a kerbed panel, as the artwork draws lawns and beds: its back edge carries the same kerb edging
-        if(U.lvl&&/grass|bed|mulch|soil/.test(st.fin||U.fin||'')){for(const o of[0,1]){const nb=r.strips[k+(o?1:-1)];if(nb&&USE[nb.use].lvl&&!/grass|bed|mulch|soil/.test(nb.fin||USE[nb.use].fin||''))VE.push(stripPolyC(R,k,j0,j-1,o))}}}j0=-1}}
+        if(U.lvl&&/grass|bed|mulch|soil/.test(st.fin||U.fin||'')){for(const o of[0,1]){const nb=r.strips[k+(o?1:-1)];if(nb&&USE[nb.use].lvl&&!/grass|bed|mulch|soil/.test(nb.fin||USE[nb.use].fin||''))VE.push(backKerb(R,k,j0,j-1,o))}}}j0=-1}}
     });
     // footpath joints: one thin line across the path every 2.65 m (43 reference units), measured along the road
     r.strips.forEach((st,k)=>{if(st.use!=='walk'||(st.fin&&st.fin!=='concrete'))return;const e0=r.edges[k],e1=r.edges[k+1];
       for(let q=ceil((R.sA+(R.tra?0.01:0.6)+R.ch)/2.65)*2.65-R.ch;q<R.sB-(R.trb?0:0.6);q+=2.65){const a=edgeD(e0,q),b=edgeD(e1,q);if(b-a>=0.9)fj+=pth([ptAt(R,q,a),ptAt(R,q,b)])}});
-    const xr=G.net.xings.filter(x=>x.R===R&&x.type!=='un').map(x=>{const t=q=>q&&q.arms&&q.arms.length>2;      // (lane lines end at a crossing by a junction: none are left between it and the corner)
+    const xr=G.net.xings.filter(x=>x.R===R&&x.type!=='un'&&!x.part).map(x=>{const t=q=>q&&q.arms&&q.arms.length>2;      // (lane lines end at a crossing by a junction: none are left between it and the corner)
       return[t(G.juncs[r.a.j])&&x.s0-R.sA<6?R.sA-1:x.s0,t(G.juncs[r.b.j])&&R.sB-x.s1<6?R.sB+1:x.s1]}),inX=s=>xr.some(q=>s>q[0]-0.85&&s<q[1]+0.85);
     const H=holds(R);for(const ln of R.lines){
       if(ln.pts.length<2)continue;const d=pth(simp(ln.pts));
@@ -7138,12 +7182,14 @@ function renderStatic(){
   for(const x of G.net.xings)if(x.type!=='un'){
     const R=x.R,r=R.m,j=jNear(R,x.sm),kb=kerbs(R,x.sm);if(!kb)continue;const b=R.base[j],ang=atan2(b[3],b[2]),tl=max(1.2,(x.s1-x.s0)*56/66);
     for(const sg of[-1,1]){
+      if(x.part&&x.part.sg!==sg){      // the end on an island: a tactile strip at its edge
+        const k=x.part.k,e=sg>0?R.D[k][j]:R.D[k+1][j];top+=at(ptAt(R,x.sm,e+sg*0.62),ang,rc(-tl/2,-0.3,tl,0.6,ART.tact,0.12));continue}
       const dk=sg<0?kb.dl:kb.dr;let dv=dk;
       for(let q=sg<0?kb.a-1:kb.b;q>=0&&q<r.strips.length;q+=sg){if(r.strips[q].use!=='verge'||wAt(R,q,j)<0.2)break;dv=sg<0?R.D[q][j]:R.D[q+1][j]}
       const dep=abs(dv-dk);
       if(dep>0.3)xo+=path(pth([ptAt(R,x.s0-0.55,dk),ptAt(R,x.s1+0.55,dk),ptAt(R,x.s1+0.55,dv),ptAt(R,x.s0-0.55,dv)],1),'f-concrete');if(dep>0.3){off.push([ptAt(R,x.s0-0.55,dk),ptAt(R,x.s1+0.55,dk),ptAt(R,x.s1+0.55,dv+sg*0.3),ptAt(R,x.s0-0.55,dv+sg*0.3)]);for(const s of[x.s0-0.55,x.s1+0.55])EG.push([ptAt(R,s,dk+sg*KERB.w/2),ptAt(R,s,dv)])}
       xo+=at(ptAt(R,x.sm,dk+sg*(dep>1.6?0.99:0.6)),ang,rc(-tl/2,-0.37,tl,0.74,ART.tact,0.12));
-      if(x.type==='zebra'&&(dep>1.3||(x.t&&x.t.beacon))){const p=ptAt(R,sg<0?x.s0-1.6:x.s1+1.6,dk+sg*(dep>1.3?0.92:0.6));
+      if(x.type==='zebra'&&!x.part&&(dep>1.3||(x.t&&x.t.beacon))){const p=ptAt(R,sg<0?x.s0-1.6:x.s1+1.6,dk+sg*(dep>1.3?0.92:0.6));
         // a beacon crossing flashes while someone is waiting or crossing: its lamps are lit from the simulation
         if(x.t&&x.t.beacon){A.bcn.push({x,id:'bcn'+A.bcn.length});top+='<g id="bcn'+(A.bcn.length-1)+'" class="bcn">'+beacon(p[0],p[1])+'<circle cx="'+n3(p[0])+'" cy="'+n3(p[1])+'" r=".42" class="bcn-l"/></g>'}else rs+=beacon(p[0],p[1])}      // on the side each lane approaches from
     }
@@ -7151,7 +7197,7 @@ function renderStatic(){
   // Where a marked crossing passes a raised strip wide enough to stand on, the strip is cut down to the road for it: level paving from side
   // to side, kerbed returns either side of the gap and a tactile strip at both edges. Give-way teeth face riders on a cycleway people cross.
   let cutS='';for(const x of G.net.xings)if(x.type!=='un'){const R=x.R,r=R.m,j=jNear(R,x.sm),kb=kerbs(R,x.sm);if(!kb)continue;const Q=(s,d)=>ptAt(R,s,d),quad=(a,b,c,d,at2)=>'<path d="'+pth([Q(a,c),Q(b,c),Q(b,d),Q(a,d)],1)+'" '+at2+'/>';
-    for(let k=kb.a;k<kb.b;k++){const w=wAt(R,k,j);if(w<0.35||!R.blk[k][j]||x.stages.some(q=>q.a<R.D[k][j]+0.1&&q.b>R.D[k+1][j]-0.1))continue;const a=R.D[k][j],b=R.D[k+1][j],s0=x.s0-0.05,s1=x.s1+0.05,tw=min(0.6,w*0.28);
+    for(let k=kb.a;k<kb.b;k++){const w=wAt(R,k,j);if(x.part||w<0.35||!R.blk[k][j]||x.stages.some(q=>q.a<R.D[k][j]+0.1&&q.b>R.D[k+1][j]-0.1))continue;const a=R.D[k][j],b=R.D[k+1][j],s0=x.s0-0.05,s1=x.s1+0.05,tw=min(0.6,w*0.28);
       cutS+=quad(s0,s1,a-0.02,b+0.02,'class="f-concrete"')+[0.46,0.52].map((f,i)=>KERB.bands([[s0,-1],[s1,1]].map(([s,o])=>{const h=KERB.w/2,e=(q,i,g)=>Q(q,edgeD(r.edges[k+i],q)+g);return pth([e(s+o*f,0,h),e(s+o*h,0,h),e(s+o*h,1,-h),e(s+o*f,1,-h)])}).join(''),{cut:1})[i]).join('');if(w>=1.6)cutS+=quad(s0+0.35,s1-0.35,a+0.12,a+0.12+tw,'fill="'+ART.tact+'"')+quad(s0+0.35,s1-0.35,b-0.12-tw,b-0.12,'fill="'+ART.tact+'"')}
     for(const st of x.stages)if(st.type==='zebra'&&st.lanes.every(l=>l.seg.lane.use==='bike'))for(const l of st.lanes){const dir=l.seg.lane.dir,k=l.seg.lane.k,a=R.D[k][j]+0.15,w=wAt(R,k,j)-0.3,s=dir>0?x.s0-0.75:x.s1+0.75;for(let q=0;q<3;q++)pt+='<path d="'+pth([Q(s+dir*0.5,a+w*(q+0.1)/3),Q(s+dir*0.5,a+w*(q+0.9)/3),Q(s,a+w*(q+0.5)/3)],1)+'" class="m-zebra"/>'}}
   // rails cross the road surface; signal lamps and crossing beacons sit on top
@@ -7442,7 +7488,7 @@ const KD={
       if(ins&&!bed)s+='<path d="'+quad(e0,w-e0,0.56)+'" class="f-'+x.o.raised.mat+'"/>';
       {const c='f-'+(ins?ins.mat:fc.t.mat||'concrete'),d=quad(lo,hi,ins?1:0.56);s+=KERB.lay(d,c)+'<path d="'+d+'" class="'+c+'"/>'}
       // (and the kerbs down its two sides run on across the join)
-      const ru=e=>KERB.bands([KERB.w/2,w-KERB.w/2].map(t=>pth([add(add(x.pL,mul(ax,t)),mul(u,e)),add(add(x.pL,mul(ax,t)),mul(u,-e))])).join(''),{cut:1});s+=ru(0.36)[0]+ru(0.42)[1]}
+      const ru=e=>KERB.bands([KERB.w/2,w-KERB.w/2].map(t=>pth([add(add(x.pL,mul(ax,t)),mul(u,e)),add(add(x.pL,mul(ax,t)),mul(u,-e))])).join(''),{cut:1});s+=ru(0.58)[0]+ru(0.6)[1]}
     const rib=[];for(const o of G.kx.rows)for(const q of o.ribbons)rib.push(q);for(const JN of G.jl)for(const fc of JN.faces||[])for(const q of fc.ribbons||[])rib.push(q);
     for(const q of rib){const d=pth(q.poly,1);
       s+='<path d="'+d+'" class="r-shadow" transform="translate(.3 .42)"/><path d="'+d+'" fill="'+ART.conc+'" stroke="'+ART.kerb+'" stroke-width=".1" stroke-linejoin="round"/><path d="'+pth(q.mid)+'" fill="none" stroke="'+ART.joint+'" stroke-width=".09"/>'}
@@ -10348,7 +10394,7 @@ CS.tray=()=>{const w=el('div','xs'),R=A.G.roads[CS.road],tot=CS.st.reduce((t,q)=
   return w};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.9b04680',reg:null};
+const APP={v:'1.0',build:'2026-12-30.6b00c3f',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
