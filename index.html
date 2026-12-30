@@ -6258,7 +6258,7 @@ function sceneGround(L,G,base,rnd,m){
           if(row===0){
             {U[plot].ways.push([gx-29*lu,Y(-1,dG+1),gx+29*lu,Y(-1,dG+1)+dG+1],[rx+61*lu,Y(-1,dG+1),rx+81*lu,Y(-1,dG+1)+dG+1]);
             let g=rc(gx-29*lu,Y(D0,dG-D0+0.4),58*lu,dG-D0+0.4,ART.tex.drive);for(let d=-32*lu*floor(hw/(32*lu));d<dG;d+=32*lu)g+=rc(gx-29*lu,Y(d,lu),58*lu,lu,ART.driveJ,0,' class="d1"');
-            g+=rc(rx+61*lu,Y(D0,dG-D0+2*lu),20*lu,dG-D0+2*lu,ART.tex.slab);s+=tagU(plot,g)}                             // the drive, and the path from the porch to the public footpath
+            g+=KERB.edge(rc(rx+61*lu,Y(D0,dG-D0+2*lu),20*lu,dG-D0+2*lu))+rc(rx+61*lu,Y(D0,dG-D0+2*lu),20*lu,dG-D0+2*lu,ART.tex.slab);s+=tagU(plot,g)}                             // the drive, and the path from the porch to the public footpath
             const pr=m.toRoad(x+pw-2,north);if(pr)base.prot.push(Object.assign({t:'drive',u:plot},pr,cpHome(G,pr)));
           }
           shB+=roofShade(rx,ry,rW,rH,lu);bl+=hipRoof(rx,ry,rW,rH,pal,lu);
@@ -6480,10 +6480,11 @@ function placeLay(p,c,base,G){
   // the widest clear width between two depths, kept off each side by its margin
   const wid=(d0,d1,ml,mr)=>{let a=-1e9,b=1e9;for(let k=0;k<=8;k++){const y=yAt(d0+(d1-d0)*k/8);a=max(a,c.eL(y));b=min(b,c.eR(y))}return[a+(c.edL?6.9:ml==null?1.2:ml),b-(c.edR?6.9:mr==null?ml==null?1.2:ml:mr)]};      // (at the edge of the map a block's ground runs on past it, but what stands on it ends just inside)
   const poly=(d0,d1,L,R)=>{const l=[],r=[],n=(abs(c.eL(yAt(d0))-c.eL(yAt(d1)))+abs(c.eR(yAt(d0))-c.eR(yAt(d1))))>0.5?24:1;for(let k=0;k<=n;k++){const y=yAt(d0+(d1-d0)*k/n);l.push([L(y),y]);r.push([R(y),y])}return l.concat(r.reverse())};
-  const face=(P,fill,x)=>{p.g('<path d="'+pth(P,1)+'" fill="'+fill+'"'+(x||'')+'/>')};
-  const lay=(d0,d1,tex)=>face(poly(d0<=0?-c.hw-0.3:d0,d1,c.mL,c.mR),tex);      // a surface across the whole block, on under the streets round it
+  const soft=t=>t===ART.tex.lawn||t===ART.tex.field||t===ART.tex.turf;
+  const face=(P,fill,x)=>{p.g((fill===ART.tex.slab?KERB.edge(pth(P,1)):'')+'<path d="'+pth(P,1)+'" fill="'+fill+'"'+(x||'')+'/>')};
+  const lay=(d0,d1,tex)=>{const P=poly(d0<=0?-c.hw-0.3:d0,d1,c.mL,c.mR);p.g((d0>0&&soft(tex)?KERB.edge(pth(P,1)):'')+'<path d="'+pth(P,1)+'" fill="'+tex+'"/>')};      // a surface across the whole block, on under the streets round it
   const inn=(d0,d1,tex,ml,mr)=>{const P=poly(d0,d1,y=>c.eL(y)+(c.edL?0:ml),y=>c.eR(y)-(c.edR?0:mr==null?ml:mr));face(P,tex);return P};
-  const rect=(x,d,W,H,tex,rr)=>p.g(rc(x,Y(d,H),W,H,tex,rr||0));
+  const rect=(x,d,W,H,tex,rr)=>p.g((soft(tex)||tex===ART.tex.slab?KERB.edge(rc(x,Y(d,H),W,H,null,rr||0)):'')+rc(x,Y(d,H),W,H,tex,rr||0));
   const unit_=(x,d,W,H,svg,sh,k)=>{const y=Y(d,H),i=p.reg([x-0.1,y-0.1,x+W+0.1,y+H+0.1],k||'bld');if(sh!==0)p.sh('<g data-u="'+i+'">'+(sh||rc(x+5*u,y+7*u,W,H,null,2*u))+'</g>');p.b('<g data-u="'+i+'">'+svg(x,y,W,H)+'</g>');return i};
   const disc=(x,d,r,svg,sh)=>{const y=yAt(d),i=p.reg([x-r*0.8,y-r*0.8,x+r*0.8,y+r*0.8],'bld');if(sh!==0)p.sh('<g data-u="'+i+'"><circle cx="'+n3(x+0.35)+'" cy="'+n3(y+0.5)+'" r="'+n3(r)+'"/></g>');p.b('<g data-u="'+i+'">'+svg(x,y,r)+'</g>')};
   const bed=(P,cfg)=>{if(abs(polyArea(P))>1.2)base.beds.push({P,cfg:cfg||'bed',key:'pb'+c.i+'/'+base.beds.length})};
@@ -6818,8 +6819,8 @@ BLDG.kinds={
     if(sd)k.wedge(4.2,svc&&rear?D1-0.6:D1,sd.s<0?sd.x-3.4:-1e3,sd.s<0?1e3:sd.x+3.4);
     k.wedge(F,D1,sd&&sd.s<0?-1e3:env[0],sd&&sd.s>0?1e3:env[2]);if(rear)k.wedge(D1+0.4,h,b[0],b[1])},
   flats(k){const{p,c,o,rnd,h,yAt,EM}=k,F=7,e=k.W0(F,h,1.6);k.lay(0,h+EM,ART.tex.slab);k.plat();
-    // residents drive in over an apartment crossover to the parking court down the side of the lot
-    const sd=BLDG.side(k,F,e,22),w=sd?(sd.s<0?[sd.lim,e[1]]:[e[0],sd.lim]):e;if(sd)BLDG.way(k,'apart');
+    // residents drive in by an entry road to the parking court down the side of the lot
+    const sd=BLDG.side(k,F,e,22),w=sd?(sd.s<0?[sd.lim,e[1]]:[e[0],sd.lim]):e;if(sd)BLDG.way(k,'road');
     const lot={wid:(a,b)=>{const q=k.W0(a,b,1.6);return[max(q[0],w[0]),min(q[1],w[1])]},F,D:h},P=BLDG.flats(lot,o,rnd),xm=P?P.door.x:(w[0]+w[1])/2;
     if(P)P.blds.forEach((B,i)=>{const n=BLDG.put(p,k.base,k,B);if(!i&&n!=null)k.claim(n)});
     k.strip(0.6,3.2,[[xm-3,xm+3]]);
@@ -7778,9 +7779,8 @@ const rc=(x,y,w,h,fill,rx,ex)=>'<rect x="'+n3(x)+'" y="'+n3(y)+'" width="'+n3(w)
 const CANOPY={shape:{},pic:{},ready:false,K:20,all:null,near:new Set(),list:[0,1,2,3,4,5].map(k=>({id:'tree'+k,B:45,N:384}))};      // (the shrub tiles of the planting join this list: 66_plant.js)
 function artDefs(){
   if(typeof Image!=='undefined'&&typeof document!=='undefined')setTimeout(canopyPictures,0);
-  // plain concrete is one sheet over the whole map: its slab joints are part of the print, so they never start again at a corner, a node or a driveway.
-  // (Every joint lies inside the printed tile: one on its edge is cut in half, which made every third joint thin or missing and the slabs unequal.)
-  return ATLAS_DEFS.replace(/(<pattern id="slab"[\s\S]*?)<\/pattern>/,(m,a)=>a+'<path d="M0 1H6M0 3H6M0 5H6M1 0V6M3 0V6M5 0V6" stroke="#CCC7B9" stroke-width=".065" fill="none"/></pattern>')+PLANT.defs();
+  // plain concrete is one colour over the whole map, without joints or grain: its edging (KERB.edge) shows where it ends
+  return ATLAS_DEFS.replace(/(<pattern id="slab"[^>]*><rect[^>]*>)[\s\S]*?<\/pattern>/,(m,a)=>a+'</pattern>')+PLANT.defs();
 }
 function canopyPictures(){
   let left=CANOPY.list.length;
@@ -7986,7 +7986,7 @@ for(const t in PLANT.TILE)for(let v=0;v<PLANT.TILE[t].n;v++)CANOPY.list.push({id
 
 /* ---- laying shrubbery ---- */
 // a new, empty set of planting: areas (the polygons), beds (filled polygons under garden beds), tiles (shrub pieces), trees
-PLANT.set=()=>({areas:[],beds:[],soft:[],tiles:[],trees:[],pits:[],rims:[]});
+PLANT.set=()=>({areas:[],beds:[],soft:[],tiles:[],trees:[],pits:[],rims:[],kerb:[]});
 // shrubbery along a band between two lateral lines of a road (dl, dr: offsets at a station), from station a to b
 PLANT.run=(P,R,dl,dr,a,b,cfg,key,kind)=>{
   if(cfg!=="grass"&&b-a<3.2)return null;      // a run too short to read as planting is left as grass
@@ -8303,6 +8303,8 @@ PLANT.site=base=>{
   blds.forEach((b,i)=>{if(max(b[2],b[3])>=6)edgeRuns(b,'bl'+i,1,0.55)});
   lots.forEach((b,i)=>edgeRuns(b,'lot'+i,1.5,0.8));
   fens.forEach((b,i)=>edgeRuns(b,'fn'+i,0.9,0.3));                      // and here and there along a fence
+  // a bed that lies in paving has a kerb round it (pv); one on grass or inside a kerbed island has none
+  for(const b of S.beds){if(b.thin)continue;const n=b.poly.length,sg=polyArea(b.poly)<0?-1:1;let on=0,all=0;b.poly.forEach((p,i)=>{const q=b.poly[(i+1)%n],L=dist(p,q),m=max(1,round(L));if(L<0.05)return;for(let k=0;k<m;k++){const z=mix(p,q,(k+0.5)/m);all+=L/m;if(at(z[0]+sg*(q[1]-p[1])/L*0.6,z[1]-sg*(q[0]-p[0])/L*0.6)===PAVE)on+=L/m}});b.pv=on>0.7*all}
   return S;
 };
 // the scenery's planting as it stands now: what a new road or car park has taken is gone, the rest is where it always was
@@ -8322,10 +8324,10 @@ PLANT.scene=G=>{
     o.poly=Q;return o};
   for(const b of S.beds){const[a,c,d,e]=b.box,C=[[a,c],[d,c],[d,e],[a,e],[(a+d)/2,(c+e)/2],[(a+d)/2,c],[(a+d)/2,e]];
     if(b.own&&moved){if(C.some(p=>cps.some(s=>inPoly(vx(p),s))))continue;const o=fit(b);if(!o.poly)continue;
-      if(o.poly!==b.poly){if(!o.F){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of o.poly){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}o.F=PLANT.set();PLANT.fill(o.F,o.poly,b.cfg,b.key,'private',min(x1-x0,y1-y0))}for(const k of['areas','beds','tiles'])for(const q of o.F[k])P[k].push(q);continue}}
+      if(o.poly!==b.poly){if(!o.F){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of o.poly){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}o.F=PLANT.set();PLANT.fill(o.F,o.poly,b.cfg,b.key,'private',min(x1-x0,y1-y0))}for(const k of['areas','beds','tiles'])for(const q of o.F[k])P[k].push(q);if(b.pv)P.kerb.push(...o.F.beds);continue}}
     else if(b.own?b.poly.some(p=>cps.some(s=>inPoly(vx(p),s))):C.some(gone))continue;      // (a bed laid out with the place keeps to the line it was laid out for, round a roundabout as well)
     // (any other bed never changes: it is planted once, and is there or not)
-    const F=b.f||(b.f=PLANT.set());if(!F.areas.length)PLANT.fill(F,b.poly,b.cfg,b.key,'private',min(d-a,e-c));for(const k of['areas','beds','tiles'])for(const q of F[k])P[k].push(q)}
+    const F=b.f||(b.f=PLANT.set());if(!F.areas.length)PLANT.fill(F,b.poly,b.cfg,b.key,'private',min(d-a,e-c));for(const k of['areas','beds','tiles'])for(const q of F[k])P[k].push(q);if(b.pv)P.kerb.push(...F.beds)}
   return P;
 };
 
@@ -8341,7 +8343,7 @@ PLANT.svg=(P,own)=>{
   // tree pits: a square of soil in a concrete frame, set square to the kerb
   for(const q of P.pits)low+='<g transform="translate('+q.p[0]+' '+q.p[1]+') rotate('+q.a+')"><rect x="-.72" y="-.72" width="1.44" height="1.44" rx=".06" fill="'+FINC.soil+'" stroke="'+ART.kerb+'" stroke-width=".14"/><path d="M-.65 .65V-.65H.65" fill="none" stroke="'+ART.shade+'" stroke-width=".1" opacity=".3"/></g>';
   if(P.rims.length){const d=P.rims.map(q=>pth(q,1)).join('');low='<g class="pl-rim"><path d="'+d+'" fill="'+ART.lawn+'"/></g>'+low}      // (the planted border round a car park is soft ground beside the car park's own kerb: it has no kerb of its own, which would be a second outline round the same thing)
-  low+=under(P.soft,'.5','.56')+under(P.beds,'.88','.3');
+  low+=under(P.soft,'.5','.56')+(P.kerb&&P.kerb.length?'<g class="pl-low">'+KERB.edge(P.kerb.map(b=>pth(b,1)).join(''),0.15)+'</g>':'')+under(P.beds,'.88','.3');
   let tl='';for(const t of P.tiles){const h=t.h||(t.h='<use href="#'+t.t+'" transform="translate('+f2(t.x)+' '+f2(t.y)+') rotate('+t.a+')'+(t.s!==1?' scale('+t.s+')':'')+'"/>');if(t.cn)ct+=h;else tl+=h}
   if(ct)ct='<clipPath id="plc-c">'+cc+'</clipPath><g clip-path="url(#plc-c)">'+ct+'</g>';
   if(tl)low+='<clipPath id="'+id+'">'+cl+'</clipPath><g class="pl-low" clip-path="url(#'+id+')">'+tl+'</g>';
@@ -8420,6 +8422,9 @@ const KERB={w:0.256,line:0.034,ink:'#777E73',sx:0.2,sy:0.31,
   bands(d,o){if(!d)return'';o=o||{};if(KERB.hold){KERB.hold.push({d,o});return['','']}const p=(w,c)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linejoin="round" stroke-linecap="'+(o.cut?'butt':'square')+'"/>';
     return[p(f2(KERB.w+KERB.line),KERB.ink),p(f2(KERB.w-KERB.line),o.col||ART.kerb)]},
   draw(d,o){const q=KERB.bands(d,o);return q?q[0]+q[1]:''},
+  // the edging where paving meets grass or a bed: a narrower kerb, level with the ground, round the shape that is drawn over it next.
+  // d: its path data; or svg: one shape without paint of its own (rect), made twice; out: how far the ground drawn over it goes beyond d
+  EW:0.2,edge(d,out){const f=(w,c)=>' fill="none" stroke="'+c+'" stroke-width="'+f2(w)+'" stroke-linejoin="round"',o=d[0]==='<',m=o?w=>d.replace('/>',w+'/>'):w=>'<path d="'+d+'"'+w+'/>';const w=2*(KERB.EW+(out||0));return m(f(w+KERB.line,KERB.ink))+m(f(w-KERB.line,ART.kerb))},
   shadow:d=>'<path d="'+d+'" class="r-shadow" transform="translate('+f2(KERB.sx*SIDE.sx())+' '+KERB.sy+')"/>',
   // the shadow of raised ground that carries a strip on: everything the outline passes over on its way along the light, so that it starts
   // on the same slant the strip's own shadow ends with (an outline only moved along leaves a small bright wedge between the two)
@@ -8509,7 +8514,7 @@ function matCss(){
   let s='';
   for(const k in FINC){const pat=FPLAIN.indexOf(k)<0;s+='.f-'+k+'{fill:'+(FTEX[k]||(pat?'url(#p-'+k+')':FINC[k]))+'}.lod .f-'+k+'{fill:'+(FTEX[k]||FINC[k])+'}'}
   // (kf-: a line of the same finish, laid along the back of a footpath that runs on into paving without a kerb: nothing of the road's bed shows there)
-  for(const k in FINC)if(FPLAIN.indexOf(k)<0||FTEX[k])s+='.kf-'+k+'{fill:none;stroke:'+(FTEX[k]||'url(#p-'+k+')')+';stroke-width:.14}';else s+='.kf-'+k+'{fill:none;stroke:'+FINC[k]+';stroke-width:.14}';
+  for(const k in FINC)if(FPLAIN.indexOf(k)<0||FTEX[k])s+='.kf-'+k+'{fill:none;stroke:'+(FTEX[k]||'url(#p-'+k+')')+';stroke-width:.3}';else s+='.kf-'+k+'{fill:none;stroke:'+FINC[k]+';stroke-width:.3}';
   return s+'.f-hatch{fill:url(#p-hatch)}.f-kc{fill:url(#p-kc)}';
 }
 
@@ -8917,7 +8922,11 @@ function renderStatic(){
   // the kerbs of the car parks and of the planted beds beside them are drawn as one, over their paving and joined to the street's
   const[late,held]=KERB.held(()=>({cp:CPD.paint(G),pl:PLANT.draw(G)})),gaps=(late.cp.match(/class="cp-throat" d="[^"]+/g)||[]).map(m=>m.slice(m.indexOf(' d="')+5).split(/[MLZ]/).filter(Boolean).map(q=>q.trim().split(' ').map(Number))),
     kb2=KERB.joined(held,kl.concat(sdl).map(l=>({l})).concat(MT.map(l=>({l,col:'#DAD7CA'}))),gaps);
-  setLayer('L-road',rd+jd+sd+fd.gd+xo+cs+'<clipPath id="cp-road">'+mk+'</clipPath><g clip-path="url(#cp-road)" opacity=".35">'+ks+'</g>'+kf+kb+xd);setLayer('L-paint',pt+KD.paint(G)+KD.marks(G)+late.cp+kb2+'<g class="parked">'+pk+'</g>');setLayer('L-raised',rs+KD.raised(G)+fd.pf+cutS+CPD.raised(G).flat);setLayer('L-obj',ob+KD.objs(G)+CPD.objs(G));
+  // the edging of the footpaths: on the grass side, wherever paving meets grass. It is drawn over the grass (clipped to it), and the paving and
+  // the driveways are laid again on top, so paving that runs on into paving shows no line
+  const gnd=rd+jd+sd+fd.gd+xo,of=re=>[...gnd.matchAll(/<path d="([^"]+)" class="f-([a-z]+)(?: surf)?"[^>]*\/>/g)].filter(m=>re.test(m[2])),pv=of(/^(concrete|tiles|bond|herring|hex|slabs)$/),gs=of(/^grass$/),
+    edg=pv.length&&gs.length?'<clipPath id="cp-grass"><path d="'+gs.map(m=>m[1]).join('')+'"/></clipPath><g clip-path="url(#cp-grass)">'+KERB.edge(pv.map(m=>m[1]).join(''))+'</g>'+of(/^(concrete|tiles|bond|herring|hex|slabs|drive)$/).map(m=>m[0]).join(''):'';
+  setLayer('L-road',gnd+edg+cs+'<clipPath id="cp-road">'+mk+'</clipPath><g clip-path="url(#cp-road)" opacity=".35">'+ks+'</g>'+kf+kb+xd);setLayer('L-paint',pt+KD.paint(G)+KD.marks(G)+late.cp+kb2+'<g class="parked">'+pk+'</g>');setLayer('L-raised',rs+KD.raised(G)+fd.pf+cutS+CPD.raised(G).flat);setLayer('L-obj',ob+KD.objs(G)+CPD.objs(G));
   // planting (drawn only): shrubs and canopy shadows lie on the ground under everything that moves, canopies stand over it
   {const pl=late.pl,h=pl.scnLow+pl.low+pl.scnShade+pl.shade;if(setLayer('L-plant',h))PLANT.bake(h);setLayer('L-corner',pl.corner)}
   if(setLayer('L-top',top))A.ledT={};
@@ -9427,7 +9436,7 @@ CPD.objs=G=>{
 };
 /* ---------- entry roads ----------
    A large building (a hall, a depot, a station, a hospital) is entered by a road and not over a driveway crossover: a kerbed throat with
-   radii from the traffic lane to the property, the footpath carried across it level in its own paving, a line where a leaving driver
+   radii from the traffic lane to the property, a zebra where the footpath crosses it (xing: another kind where one is set), a line where a leaving driver
    holds. That is what the entrance of a car park is, so an access of this kind (ACC.KIND with ent) is handed to the car park's own
    entrance geometry and drawing (cpDriveGeo, CPD.drive, CPD.returns) as an entrance of two lanes; nothing of it is drawn here. The record
    stays an access of the place like any other, so parking bays, planting, raised strips and the simulation treat it as before. */
@@ -9435,7 +9444,7 @@ const ENTRY={
   // the access as the car park code reads an entrance. p.h: where its court begins behind the property line; the throat runs on to there
   acc(G,p,i){const R=G.roads[p.road];if(!R||p.off||p.t==='tree'||!ACC.dim(p).ent)return null;const s=clamp(p.s,R.sA,R.sB),kb=kerbs(R,s);if(!kb)return null;
     const sd=p.side<0?-1:1,dout=sd<0?R.D[0][kb.j]:R.D[R.m.strips.length][kb.j],rp=ptAt(R,s,dout),n=unit(sub(ptAt(R,s,dout+sd),rp));
-    return{id:'er'+i,road:p.road,s,side:sd,kind:'both',style:'D',xing:p.xing||'plain',r:ACC.dim(p).fl,w:2*ACC.dim(p).hw,rp,p:add(rp,mul(n,max(0.02,p.h?dot(sub(p.h,rp),n):0))),dir:n}},
+    return{id:'er'+i,road:p.road,s,side:sd,kind:'both',style:'D',xing:p.xing||'zebra',r:ACC.dim(p).fl,w:2*ACC.dim(p).hw,rp,p:add(rp,mul(n,max(0.02,p.h?dot(sub(p.h,rp),n):0))),dir:n}},
   list:G=>G.ents||(G.ents=driveList(G).map((p,i)=>ENTRY.acc(G,p,i)).filter(Boolean)),
   paint(G){let s='';for(const a of ENTRY.list(G)){const rt=KERB.bands(CPD.returns(G,a),{cut:1})||['',''];s+='<g class="entry-road">'+rt[0]+rt[1]+CPD.drive(G,{segs:[]},a)+'</g>'}return s}
 };
@@ -12307,7 +12316,7 @@ KS.dragTo=p=>{const d=CS.drag,L=CS.st,i=d.b,o=KS.at(0,d.s),u=unit(sub(KS.at(1,d.
   const e=$('chip'),l=IN.last||[0,0];e.style.display='';e.style.left=l[0]+16+'px';e.style.top=l[1]-40+'px';e.textContent=KS.NAME(L[i])+' '+L[i].w.toFixed(1)+' m'+(nx?' · '+KS.NAME(nx)+' '+nx.w.toFixed(1)+' m':'')+(CS.err?' · '+CS.err:'');e.style.background=CS.err?'var(--warn)':''};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.dev-542dfd3',reg:null};
+const APP={v:'1.0',build:'2026-12-30.dev-0d8551e',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
