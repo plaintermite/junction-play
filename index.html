@@ -47,7 +47,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .blabel{font:700 1.25px var(--ui);fill:#4E6B5D;text-anchor:middle;dominant-baseline:middle;letter-spacing:.2px;opacity:0;transition:opacity .35s;paint-order:stroke;stroke:rgba(255,253,245,.75);stroke-width:.32px}.blabel.p{fill:#FFFDF5;stroke:rgba(53,77,89,.55)}
 #map.lab .blabel,.m-build .blabel,.m-surface .blabel{opacity:.92}
 .gate{stroke:#E0523F;stroke-width:.35;stroke-dasharray:.8 .6;fill:none}.flag{fill:none;stroke:#c4685c;stroke-width:.25}
-#L-scn,#L-ground{pointer-events:none}
+#L-scn,#L-ground,#L-plant,#L-canopy{pointer-events:none}
+.pl-c{transition:opacity .28s ease}
+.pl-pic,.zq #L-plant.baked .pl-low,.zq #L-plant.baked .pl-sh{display:none}.zq #L-plant.baked .pl-pic{display:inline}
 /* detail by zoom: z1 below normal play scale, z2 distant, z3 overview. Positions and sizes never change, only small ornaments go */
 #map.splay .scn-c{clip-path:url(#cp-splay)}
 .z1 .d1{display:none}.z2 .d2{display:none}.z3 .d3{display:none}.z2 .d3{opacity:.5}
@@ -332,7 +334,7 @@ body.side-r #lib .lt svg text{transform-box:fill-box;transform-origin:center;tra
 <body>
 <div id="app" class="m-view">
   <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Street map"><defs id="defs"></defs>
-    <g id="world"><g id="L-ground"></g><g id="L-road"></g><g id="L-paint"></g><g id="L-rsv"></g><g id="L-raised"></g><g id="L-scn"></g><g id="L-dyn"></g><g id="L-obj"></g><g id="L-top"></g><g id="L-ov"></g><path id="ghost" style="display:none"/><circle id="hov" class="o-ring" style="display:none;pointer-events:none"/></g>
+    <g id="world"><g id="L-ground"></g><g id="L-road"></g><g id="L-paint"></g><g id="L-rsv"></g><g id="L-raised"></g><g id="L-plant"></g><g id="L-scn"></g><g id="L-dyn"></g><g id="L-canopy"></g><g id="L-obj"></g><g id="L-top"></g><g id="L-ov"></g><path id="ghost" style="display:none"/><circle id="hov" class="o-ring" style="display:none;pointer-events:none"/></g>
   </svg>
   <header id="bar">
     <button id="b-scn" class="pill" aria-label="Choose a place"><b>Junction</b><span id="scn-name">Loading</span></button>
@@ -393,8 +395,12 @@ function segX(a,b,c,d){
 }
 // all crossings between two polylines as [distance along P, distance along Q]
 function polyX(P,cp,Q,cq){
-  const o=[];
-  for(let i=0;i<P.length-1;i++)for(let j=0;j<Q.length-1;j++){const x=segX(P[i],P[i+1],Q[j],Q[j+1]);if(x)o.push([cp[i]+(cp[i+1]-cp[i])*x[0],cq[j]+(cq[j+1]-cq[j])*x[1]])}
+  const o=[],n=P.length-1,m=Q.length-1;if(n<1||m<1)return o;
+  // the box round Q: a piece of P wholly to one side of it cannot cross any piece of Q
+  let x0=Q[0][0],x1=x0,y0=Q[0][1],y1=y0;for(let j=1;j<=m;j++){const q=Q[j];if(q[0]<x0)x0=q[0];else if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];else if(q[1]>y1)y1=q[1]}
+  x0-=1e-6;y0-=1e-6;x1+=1e-6;y1+=1e-6;
+  for(let i=0;i<n;i++){const a=P[i],b=P[i+1];if((a[0]<x0&&b[0]<x0)||(a[0]>x1&&b[0]>x1)||(a[1]<y0&&b[1]<y0)||(a[1]>y1&&b[1]>y1))continue;
+    for(let j=0;j<m;j++){const x=segX(a,b,Q[j],Q[j+1]);if(x)o.push([cp[i]+(cp[i+1]-cp[i])*x[0],cq[j]+(cq[j+1]-cq[j])*x[1]])}}
   return o;
 }
 function lineX(p,u,q,v){const den=crs(u,v);if(abs(den)<1e-9)return null;const w=sub(q,p);return[crs(w,v)/den,crs(w,u)/den]}
@@ -495,7 +501,6 @@ const USE_ORDER=['lane','bus','bike','tram','park','verge','walk'];
 const HOURS={am:[[7,9]],pm:[[16,19]],peak:[[7,9],[16,19]],school:[[8,9.5],[14.5,16]],day:[[7,19]],night:[[19,7]]};
 const HOURN={all:'At all times',am:'Morning peak, 7 to 9 am',pm:'Evening peak, 4 to 7 pm',peak:'Both peaks',school:'School times',day:'Daytime, 7 am to 7 pm',night:'Overnight, 7 pm to 7 am'};
 const ruleOn=(v,h)=>!!v&&(!Array.isArray(v)||v.some(q=>q[0]<=q[1]?h>=q[0]&&h<q[1]:h>=q[0]||h<q[1]));
-const hoursKey=v=>{if(!Array.isArray(v))return'all';const s=JSON.stringify(v);for(const k in HOURS)if(JSON.stringify(HOURS[k])===s)return k;return'all'};
 const hoursOf=k=>k&&HOURS[k]?JSON.parse(JSON.stringify(HOURS[k])):true;
 const hoursText=v=>{const t=h=>{const hh=floor(h),m=round((h-hh)*60);return(hh%12||12)+(m?':'+(m<10?'0':'')+m:'')+(hh<12?' am':' pm')};return Array.isArray(v)?v.map(q=>t(q[0])+' to '+t(q[1])).join(', '):'at all times'};
 const PERIODH=n=>/Rowing|Timber|First lecture|Morning flights|Growers|Market setup|Ship unloading|Market deliveries/.test(n)?7.5:/Lunch service|Class change|Coach conn|Packing|Gate opening|Train conn|Train arrivals/.test(n)?12.5:/handover|Crew change|Weekend visitors|Export|Convention/.test(n)?16.5:/Final siren|Show ends/.test(n)?21:/Late arrivals|Last trams|Night duty/.test(n)?23:/School|First bell/.test(n)?8.5:/breakfast|Wholesale|Dispatch|Inbound/.test(n)?7.5:/Lunch|finals|Ward|Summer/.test(n)?12.5:/Shift change|Visiting|Market close|After the match|Ferry/.test(n)?16.5:/Cinema|transfer|Port/.test(n)?18:/Evening/.test(n)?17:/Daytime/.test(n)?12:/Freight/.test(n)?10.5:/shopping/i.test(n)?12.5:/event/i.test(n)?19:8;
@@ -1997,7 +2002,11 @@ K.sweepHit=(S,polys,d0,d1)=>{let hit=null;if(!polys.length)return null;
   for(const o of S){if(d0!=null&&(o.d<d0||o.d>d1))continue;for(const B of o.body)for(let i=0;i<4;i++){const a=B[i],b=B[(i+1)%4];for(const q of[a,[(a[0]+b[0])/2,(a[1]+b[1])/2]])for(const pl of polys)if(pip(q,pl)){const dep=polyDist(q,pl.concat([pl[0]]));if(!hit||dep>hit.dep)hit={p:q,dep}}}}
   return hit};
 const sweepPath=K.sweep,sweepHit=K.sweepHit;
-K.check=G=>{
+// The report is read once from each built design and kept with it (a rebuild makes a new one): the findings overlay, the road
+// tool's preview and the presets ask for it many times over for the same street.
+const CHECKED=new WeakMap();
+K.check=G=>{let o=CHECKED.get(G);if(!o||o.net!==G.net||o.hour!==G.hour){o={net:G.net,hour:G.hour,out:checkDesign(G)};CHECKED.set(G,o)}return o.out.slice()};
+function checkDesign(G){
   const out=[],add=(sev,t,p,k)=>out.push({sev,t,p,k}),D=G.D,net=G.net;
   // 1. geometry: finite, boundaries in order, strips not negative
   for(const R of G.rl){let bad=0,cross=null;for(let k=0;k<R.P.length;k++)for(let j=0;j<R.n;j++){const p=R.P[k][j];if(!isFinite(p[0])||!isFinite(p[1]))bad++;if(k&&R.D[k][j]<R.D[k-1][j]-0.02&&!cross)cross=p}
@@ -2035,7 +2044,7 @@ K.check=G=>{
   const ped=G.ped;if(ped&&ped.N.length){const seen=new Set(),comp=[];for(const s of ped.N){if(seen.has(s)||!s.e.length)continue;const st=[s];let n=0;seen.add(s);while(st.length){const q=st.pop();n++;for(const e of q.e){const o=e.a===q?e.b:e.a;if(!seen.has(o)){seen.add(o);st.push(o)}}}comp.push({n,p:s.p})}
     comp.sort((a,b)=>b.n-a.n);for(const c of comp.slice(1))if(c.n>2)add('warn','A stretch of footpath ('+c.n+' points) is cut off from the rest',c.p,'walk')}
   return out;
-};
+}
 const add2=(a,b)=>[a[0]+b[0],a[1]+b[1]];
 /* ---------- Junction: one geometry pipeline ----------
    alignment -> independent edge offsets -> shared sampled edges -> junction corners and faces -> boundary lines and cells.
@@ -2139,13 +2148,6 @@ const ptAt=(R,s,d)=>{const b=polyAt(R.al,R.cum,R.wa||R.wb?warpS(R,s,d):s,R.tg);r
 const qAt=(R,j,d)=>{if(R.wa||R.wb)return ptAt(R,R.S[j],d);const b=R.base[j];return[b[0]-b[3]*d,b[1]+b[2]*d]};      // the same at sample j
 const wAt=(R,k,j)=>R.D[k+1][j]-R.D[k][j];
 function cellRange(R){return[floor((R.sA+1e-4)/CELL),ceil((R.sB-1e-4)/CELL)-1]}
-function cellPoly(R,k,ci){
-  const j0=jOf(R,max(R.sA,ci*CELL)),j1=jOf(R,min(R.sB,(ci+1)*CELL)),p=[];
-  if(j1<=j0)return null;
-  for(let j=j0;j<=j1;j++)p.push(R.P[k][j]);
-  for(let j=j1;j>=j0;j--)p.push(R.P[k+1][j]);
-  return p;
-}
 const cellKey=(R,k,ci)=>R.id+'/'+R.m.strips[k].id+'/'+ci;
 // transverse boundaries of one strip: its own transition nodes, treatment edges, crossing and device edges, locks and player splits
 function parkBays(G,R,k){
@@ -2615,12 +2617,24 @@ function inJunc(JN,p){return(JN.rb&&dist(p,JN.p)<JN.ro)||(JN.poly.length>2&&pip(
 /* ---------- Surface topology: real enclosed regions of a junction ----------
    Every turning corridor contributes its two edges. Those edges and the kerb line are split where they cross and the
    enclosed faces are traced, so Lines and Areas show the same linework. */
+// The faces a set of lines cuts a junction into depend on nothing but those lines, and most edits leave most junctions as they
+// were: the last few answers are kept, keyed by the exact coordinates, and handed out as fresh copies.
+const FACES=new Map();
 function planarFaces(lines,nb,clip){
+  let key=nb+'#';for(const l of lines)key+=l.join(';')+'|';key+='#'+clip.join(';');
+  let fs=FACES.get(key);if(fs)FACES.delete(key);else{fs=cutFaces(lines,nb,clip);if(FACES.size>=24)FACES.delete(FACES.keys().next().value)}
+  FACES.set(key,fs);
+  const cp=new Map(),pt=p=>{let q=cp.get(p);if(!q){q=[p[0],p[1]];cp.set(p,q)}return q};
+  return fs.map(f=>({poly:f.poly.map(pt),area:f.area}));
+}
+function cutFaces(lines,nb,clip){
   const segs=[];let keepTo=0;
   lines.forEach((l,li)=>{for(let i=0;i<l.length-1;i++)if(dist(l[i],l[i+1])>1e-4)segs.push([l[i],l[i+1]]);if(li<nb)keepTo=segs.length});
   const m=segs.length,cuts=segs.map(()=>[0,1]),bb=segs.map(a=>[min(a[0][0],a[1][0])-0.05,min(a[0][1],a[1][1])-0.05,max(a[0][0],a[1][0])+0.05,max(a[0][1],a[1][1])+0.05]);
   const onSeg=(p,a)=>{const ab=sub(a[1],a[0]),l2=dot(ab,ab),t=dot(sub(p,a[0]),ab)/l2;if(t<=1e-4||t>=1-1e-4)return-1;return abs(crs(ab,sub(p,a[0])))/sqrt(l2)<0.04?t:-1};
-  for(let i=0;i<m;i++){const a=segs[i],A=bb[i];for(let j=i+1;j<m;j++){const B=bb[j];if(A[0]>B[2]||B[0]>A[2]||A[1]>B[3]||B[1]>A[3])continue;const b=segs[j],x=segX(a[0],a[1],b[0],b[1]);
+  // pairs whose boxes overlap, found by sweeping the pieces in order of their left edge (each pair is still taken lower index first)
+  const ord=segs.map((a,i)=>i).sort((p,q)=>bb[p][0]-bb[q][0]);
+  for(let p=0;p<m;p++){const xr=bb[ord[p]][2];for(let q=p+1;q<m&&bb[ord[q]][0]<=xr;q++){const i=min(ord[p],ord[q]),j=max(ord[p],ord[q]),A=bb[i],B=bb[j];if(A[1]>B[3]||B[1]>A[3])continue;const a=segs[i],b=segs[j],x=segX(a[0],a[1],b[0],b[1]);
     if(x){cuts[i].push(x[0]);cuts[j].push(x[1])}
     for(const p of b){const t=onSeg(p,a);if(t>0)cuts[i].push(t)}for(const p of a){const t=onSeg(p,b);if(t>0)cuts[j].push(t)}}}
   const V={},E={},key=p=>round(p[0]*20)+','+round(p[1]*20),vert=p=>{const k=key(p);return V[k]||(V[k]={k,p:[round(p[0]*20)/20,round(p[1]*20)/20],o:[]})};
@@ -2656,11 +2670,6 @@ function juncFaces(G,JN){
   for(const f of K.through(G,JN)){JN.faces.push(f);G.fmap[f.key]=f}                // strips connected across this node
 }
 const faceFill=(G,key)=>(G.D.mk?G.D.mk.fills:[]).find(f=>f.faces&&f.faces.keys.indexOf(key)>=0)||null;
-function cellPolyByKey(G,key){
-  const p=key.split('/');
-  if(p.length===3&&G.roads[p[0]]){const R=G.roads[p[0]],k=R.m.strips.findIndex(s=>s.id===p[1]);return k<0?null:cellPoly(R,k,+p[2])}
-  const f=G.fmap[key];return f?f.poly:null;
-}
 
 /* ---------- picking: world point -> road-local coordinates ---------- */
 function locate(G,p){
@@ -3177,8 +3186,9 @@ function buildNet(G){
   return net;
 }
 
+const EASE=new Map();
 function roadLanes(G,R,mk,link){
-  const r=R.m,n=R.n,S=R.S,ns=r.strips.length,lanes=[],links=[];R.lanes=lanes;
+  const r=R.m,n=R.n,S=R.S,ns=r.strips.length,lanes=[],links=[],ew={};R.lanes=lanes;
   const J=(L,i)=>L.dir>0?i:n-1-i, sd=(L,i)=>S[J(L,i)]*L.dir;
   const ixOf=(L,x)=>{let lo=0,hi=n-1;while(lo<hi){const m=(lo+hi)>>1;if(sd(L,m)<x-1e-6)lo=m+1;else hi=m}return lo};
   r.strips.forEach((st,k)=>{
@@ -3196,7 +3206,15 @@ function roadLanes(G,R,mk,link){
     if(n>5){
       // eased by distance along the road (stations bunch up at an island's nose), held inside the lane, then rounded once more
       const sx=[];for(let i=0;i<n;i++)sx.push(S[J(L,i)]);
-      const ease=(src,sig)=>src.map((v0,i)=>{if(i<2||i>n-3)return v0;let a=0,b=0;for(let k=0;k<n;k++){const d=abs(sx[k]-sx[i]);if(d>3*sig)continue;const w=Math.exp(-d*d/(2*sig*sig))*(abs(sx[min(n-1,k+1)]-sx[max(0,k-1)])/2||0.01);a+=src[k]*w;b+=w}return b?a/b:v0});
+      // (stations run one way along a lane, so the samples within reach of one are a single stretch: only that stretch is summed;
+      // the weights depend only on the stations, so lanes running the same way along the road share them, and a road whose
+      // stations an edit has not moved keeps them from one rebuild to the next)
+      const wt=sig=>{const key=L.dir+'/'+sig;if(ew[key])return ew[key];const gk=key+'/'+S.join();let T=EASE.get(gk);if(T)return ew[key]=T;T=[];const r=3*sig;let mono=true;const hw=[];
+        for(let k=0;k<n;k++){hw.push(abs(sx[min(n-1,k+1)]-sx[max(0,k-1)])/2||0.01);if(k&&(sx[k]-sx[k-1])*(sx[n-1]-sx[0])<0)mono=false}
+        for(let i=2;i<=n-3;i++){let k0=0,k1=n-1;const si=sx[i];if(mono){k0=k1=i;while(k0>0&&abs(sx[k0-1]-si)<=r)k0--;while(k1<n-1&&abs(sx[k1+1]-si)<=r)k1++}
+          const w=[];for(let k=k0;k<=k1;k++){const d=abs(sx[k]-si);w.push(d>r?-1:Math.exp(-d*d/(2*sig*sig))*hw[k])}T[i]={k0,w}}
+        if(EASE.size>=64)EASE.delete(EASE.keys().next().value);EASE.set(gk,T);return ew[key]=T};
+      const ease=(src,sig)=>{const T=wt(sig);return src.map((v0,i)=>{if(i<2||i>n-3)return v0;let a=0,b=0;const t=T[i],w=t.w,k0=t.k0;for(let q=0;q<w.length;q++){if(w[q]<0)continue;a+=src[k0+q]*w[q];b+=w[q]}return b?a/b:v0})};
       let c=ease(L.c,2.2),moved=false;
       for(let i=0;i<n;i++){const m=max(0,L.w[i]/2-1.2);c[i]=clamp(c[i],L.c[i]-m,L.c[i]+m)}
       c=ease(c,0.8);for(let i=0;i<n;i++)if(abs(c[i]-L.c[i])>0.01)moved=true;
@@ -3727,7 +3745,7 @@ function netStops(G,net){
   // detection points: each lane the line crosses carries it at its own distance along
   for(const d of D.dets||[]){const g=K.detGeo(G,d);if(!g)continue;
     for(const s of net.segs){if(s.kind!=='lane'||s.R!==g.R||s.lane.use==='bike'||s.lane.use==='tram')continue;const j=jNear(g.R,d.s),mid=(g.R.D[s.lane.k][j]+g.R.D[s.lane.k+1][j])/2;if(mid<g.lo-0.05||mid>g.hi+0.05)continue;
-      if(d.kind==='red'){if((d.side>0)===(s.lane.dir<0)||true){const toJ=s.next.some(n=>n.kind==='conn');if(toJ&&(s.lane.dir>0?d.s>g.R.sB-12:d.s<g.R.sA+12))s.redDet=d}continue}
+      if(d.kind==='red'){const toJ=s.next.some(n=>n.kind==='conn');if(toJ&&(s.lane.dir>0?d.s>g.R.sB-12:d.s<g.R.sA+12))s.redDet=d;continue}
       let bi=-1,bd=2;for(let i=0;i<s.st.length;i++){const q=abs(s.st[i]-d.s);if(q<bd){bd=q;bi=i}}if(bi<0)continue;(s.dets=s.dets||[]).push({pos:max(0.2,s.cum[bi]),d});if(d.kind==='speed')s.enf=1}}
   for(const rl of rails){rl.cum=cumLen(rl.pts);rl.len=rl.cum[rl.pts.length-1];rl.xs=[]}
   for(const s of net.segs){
@@ -3742,7 +3760,7 @@ function netStops(G,net){
       let kc=null;const seen={};
       for(let i=0;i<s.st.length;i++){
         const ci=floor((s.st[i]+(s.lane.dir>0?1e-3:-1e-3))/CELL),t=G.cellT[pre+ci];
-        if(t&&t.kc){if(!kc)kc={pos:max(0.3,s.cum[i]-0.8),k:'kc',end:s.cum[i]};kc.end=s.cum[i]}else if(kc){s.stops.push(kc);kc=null}
+        if(t&&t.kc){if(!kc)kc={pos:max(0.3,s.cum[i]-0.8),k:'kc',end:s.cum[i],box:1};kc.end=s.cum[i]}else if(kc){s.stops.push(kc);kc=null}
         // kerbside stops: a bus stop cell on this lane or the strip beside it, a platform beside a tram track
         const tram=s.lane.use==='tram';if((!tram&&!s.perm.bus)||seen[ci])continue;
         const own=G.cellT[pre+ci],nbHit=nb.map((q,qi)=>({t:G.cellT[q+ci],st:r.strips[[k-1,k+1].filter(x=>x>=0&&x<r.strips.length)[qi]]})).find(o=>o.t&&(o.t.kerb==='platform'||(!tram&&o.t.kerb==='busstop')));
@@ -4315,10 +4333,20 @@ class Sim{
         return true;
       case'kc':{let ld=this.ahead(v,s,s===v.seg?v.pos:-1),lp=ld?ld.pos:0;        // the leader may be on the short lane beyond this one
         if(!ld){const n2=s===v.seg?v.next:this.pick(v,s);if(n2&&n2.kind==='lane'){ld=this.ahead(v,n2,-1);if(ld)lp=s.len+ld.pos}}
-        this.bw=ld;return!!ld&&lp-ld.len<sp.end+v.len+2&&lp>sp.pos}
+        this.bw=ld;if(ld&&lp-ld.len+(sp.box?this.restAt(v,ld,0)-ld.pos:0)<sp.end+v.len+2&&lp>sp.pos)return true;      // (a painted box: the room is counted where the leader would come to rest if it stopped now, so traffic driving on at speed is not braked for)
+        // Room beyond the box is also ended by a line the driver would have to stop at now: a crossing in use, tracks with a train
+        // coming, a junction entry that cannot be taken. With less than the vehicle's length between the box and that line it waits
+        // before the box. (A stop sign has to be driven up to, and a transit stop served: those are not waited for from here.)
+        if(!sp.box||s!==v.seg)return false;
+        for(const q of s.stops){if(q.pos<=sp.end||q.k==='kc'||q.k==='bus'||q.k==='tram')continue;if(q.pos-v.len-0.5>=sp.end)break;if(this.blocked(v,s,q,q.pos-v.pos)){this.bw=this.bw||q;return true}}
+        const nx=v.next;if(nx&&s.gate-v.len-0.5<sp.end&&!(nx.stopSign&&!v.stopped)&&!this.canEnter(v,s,nx,s.gate-v.pos)){this.bw=this.cw;return true}
+        return false}
     }
     return false;
   }
+  // where the vehicle w ahead of v would come to rest if it braked now: no further than its braking distance, nor than the tail of the line
+  // ahead of it in its lane (the line as v sees it: a bicycle filtering past a queue does not hide the queue)
+  restAt(v,w,n){let r=w.pos+w.v*w.v/(2*BRK);const l2=n<4&&w.v>0.1?this.ahead(v,w.seg,w.pos):null;if(l2)r=min(r,max(w.pos,this.restAt(v,l2,n+1)-l2.len-2));return r}
   clear(v,list,nx){
     const pat=min(1.5,max(0,v.wt-10)*0.03);
     for(const c of list){
@@ -4362,7 +4390,11 @@ class Sim{
     if(nx.stopSign&&!v.stopped){if(v.v<0.3&&d<3)v.stopped=1;else{this.cy='stop';return false}}
     if((nx.confl.length&&!this.clear(v,nx.confl,nx))||(nx.by[s.id]&&!this.clear(v,nx.by[s.id],nx))){if(v.v>3.5&&d<v.v*v.v/5&&v.cfl!==s){v.cfl=s;this.add('conf',1)}this.cy='give';return false}
     const ex=nx.next[0];
-    if(nx.kc){const ld=ex&&this.ahead(v,ex,-1);if(ld&&ld.v<2&&ld.pos-ld.len<v.len+3){this.cy='exit';this.cw=ld;return false}}
+    if(nx.kc){const ld=ex&&this.ahead(v,ex,-1);if(ld&&ld.v<2&&ld.pos-ld.len<v.len+3){this.cy='exit';this.cw=ld;return false}
+      // Keep clear means room beyond the junction for this vehicle even if everything ahead stops: the road as far as the next stop
+      // line is measured against what stands on it and what is already crossing the junction towards it (a moving tail does not count as room).
+      if(ex&&ex.kind==='lane'){let L=0,used=0,q=ex;for(let h=0;h<8&&q&&q.kind==='lane';h++){L+=q.len;for(const w of q.veh)used+=w.len+2;q=q.sink?null:this.pick(v,q)}
+        if(!q||q.kind==='conn'){for(const p of ex.prev)if(p.kind==='conn')for(const w of p.veh)if(w!==v)used+=w.len+2;if(L-used<v.len+1){this.cy='exit';this.cw=ex.veh[0]||null;return false}}}}
     if(ex&&ex.len<25&&nx.kind==='conn'){                       // a short link between junctions: only enter if there is room to leave
       let used=0;for(const w of ex.veh)used+=w.len+2;for(const q of ex.prev)for(const w of q.veh)used+=w.len+2;
       if(used>0&&ex.len-used<v.len+1){this.cy='exit';this.cw=ex.veh[0]||null;return false}
@@ -4387,7 +4419,9 @@ class Sim{
     const ge=gap-2-0.7*v.v;let vs=ge>0?sqrt(vo*vo+2*BRK*ge):gap>2?min(vo,v.v):0;
     const reach=v.v*v.v/4.4+12;
     for(const sp of s.stops){
-      const d=sp.pos-pos;if(d<-0.4)continue;if(d>reach)break;
+      // past a line the driver is done with it - except a level crossing's: one left standing between that line and the rails (held there
+      // by a keep clear box, or by a queue that has since moved off) does not set off across them once the crossing has closed
+      const d=sp.pos-pos;if(d<-0.4&&!(sp.k==='rail'&&v.v<2&&d>-4))continue;if(d>reach)break;
       if(this.blocked(v,s,sp,d)){const x=d>0.2?sqrt(2*BRK*d*0.9):0;if(x<vs){vs=x;wy=sp.k;wo=this.bw||sp}stopAt=min(stopAt,sp.pos);break}
     }
     if(nx){
@@ -4821,8 +4855,9 @@ function createScenario0(id,light){
   else{const P0=scnReserve(G);let sg=P0.length;for(const q of P0)sg+=round((q.bb[0]+q.bb[1]*3+q.bb[2]*7+q.bb[3]*13)*10);base.resSig=String(sg)}      // the ground the original street stands on
   // A campaign place uses the artwork of its starting plan. The generated lots give way to it: only the street trees stay, and the
   // plan's own driveways become the accesses (each where its crossover meets the nearest street).
-  if(ATLAS[L.id]){const at=ATLAS[L.id];base.ground=at.g;base.scn=at.s;base.units=[];base.fences=[];base.fence0='';base.parks=[];base.art=1;
+  if(ATLAS[L.id]){const at=ATLAS[L.id];base.ground=at.g;base.scn=at.s;base.units=[];base.fences=[];base.fence0='';base.parks=[];base.art=1;base.trees0=null;
     base.prot=base.prot.filter(p=>p.t==='tree');if(ST)base.prot=cp(ST.prot);else for(const d of at.dr){const nr=cpNearRoad(G,d);if(nr&&nr.dist<6)base.prot.push({t:'entry',road:nr.road,s:nr.s,side:nr.side})}}
+  base.res0=scnReserve(G);                                 // the ground the original street stands on: its planting is never taken for a road, and no bed is laid on it
   // every driveway and entrance generates trips in and out; the fire station sends emergency vehicles
   // A car park lot in a start becomes a live car park on the same ground with its gated entrance in the same place; the old access
   // record and its trips are dropped, so the lot is there once.
@@ -4896,7 +4931,7 @@ function scnFences(G){
 function sceneGround(L,G,base,rnd,m){
   // Returns the ground surfaces (drawn under the roads) and sets base.scn: shadows, buildings and foliage (drawn over them).
   // rnd is the level's own scenery stream, used in a fixed order, so a place looks the same every time it is opened.
-  const bx=m.bx,by=m.by,hw=m.MW/2,shw=m.SW/2,u=AU;let s='',shB='',shS='',shT='',bl='',top='',lab='';
+  const bx=m.bx,by=m.by,hw=m.MW/2,shw=m.SW/2,u=AU;let s='',shB='',shS='',bl='',lab='';
   const Ar=scnArt(),U=base.units=[];let grp=-1;
   const reg=(box,solo)=>{if(grp>=0&&!solo){U[grp].b.push(box);return grp}const key=box.map(v=>v.toFixed(2)).join();let i=U.findIndex(q=>q.key===key);if(i<0){i=U.length;U.push({key,b:[box]})}return i};
   const tagU=(i,svg)=>'<g data-u="'+i+'">'+svg+'</g>',b4=(x,y,W,H)=>[x-0.2,y-0.2,x+W+0.2,y+H+0.2];
@@ -4904,7 +4939,7 @@ function sceneGround(L,G,base,rnd,m){
   const hedge=(x,y,len,uu)=>tagU(reg(b4(x,y,len,14*uu),1),Ar.hedge(x,y,len,uu)),hedgeShade=(x,y,len,uu)=>tagU(reg(b4(x,y,len,14*uu),1),Ar.hedgeShade(x,y,len,uu));
   const inU=(x,y)=>{if(grp>=0)return grp;for(let i=U.length-1;i>=0;i--)if(U[i].b.some(q=>x>=q[0]&&x<=q[2]&&y>=q[1]&&y<=q[3]))return i;return reg([x-0.5,y-0.5,x+0.5,y+0.5],1)};
   const solar=(x,y,uu)=>tagU(inU(x,y),Ar.solar(x,y,uu)),bench=(x,y,deg,uu)=>tagU(reg([x-1,y-1,x+1,y+1],1),Ar.bench(x,y,deg,uu)),carAt=(x,y,deg,col,type)=>tagU(reg([x-1.3,y-2.4,x+1.3,y+2.4],1),Ar.carAt(x,y,deg,col,type));
-  const tree=(x,y,r,k)=>{const i=reg([x-r*0.55,y-r*0.55,x+r*0.55,y+r*0.55],1);shT+=tagU(i,treeShade(x,y,r));top+=tagU(i,treeUse(x,y,r,treeKind(k||0,round(abs(x)*7+abs(y)*13))))},FN=fenceSet();
+  let tctx='garden';const T0=base.trees0=[],tree=(x,y,r,k,lo)=>{T0.push([x,y,r,k||0,tctx,reg([x-r*0.55,y-r*0.55,x+r*0.55,y+r*0.55],1),lo||0])},FN=fenceSet();      // a tree is a unit of the place like any other; the planting grows it where the lot put it (PLANT.site)
   const label=(t,x,y,cls)=>{lab+='<text x="'+f2(x)+'" y="'+f2(y)+'" class="blabel d2'+(cls||'')+'">'+esc(t)+'</text>'};
   s+=rc(-bx-40,-by-40,2*bx+80,2*by+80,ART.tex.lawn);
   const quad=[['N','W'],['N','E'],['S','W'],['S','E']];
@@ -4913,7 +4948,7 @@ function sceneGround(L,G,base,rnd,m){
     let x0=west?-bx:xs+(has?shw+0.4:0.6),x1=west?xs-(has?shw+0.4:0.6):bx;
     for(const rl of base.rail){const rx=rl.pts[0][0];if(west&&rx<x1&&rx>x0-999)x1=min(x1,rx-4.5);if(!west&&rx>=x0-9)x0=max(x0,rx+4.5);if(west&&rx>=x1)x1=min(x1,rx-4.5)}
     const y0=north?-by:hw+0.3,y1=north?-hw-0.3:by,w=x1-x0,h=y1-y0,fy=north?y1:y0,dir=north?-1:1;       // fy = street frontage
-    if(w<6)return;
+    if(w<6)return;tctx=kind==='home'||kind==='apt'?'garden':kind==='park'?'park':'civic';
     // the lot's ground reaches the street reserve on the street side and its neighbour or the side street on the inner side
     const gin=has?0.4:0.6,ix=has?shw+0.4:0.6,inner=west?x1===xs-ix:x0===xs+ix,ov=0.2,gx0=!west&&inner?x0-gin-ov:x0,gx1=west&&inner?x1+gin+ov:x1,gy0=north?y0:y0-0.3-ov,gw=gx1-gx0,gh=h+0.3+ov;      // ov: tucked under the footpath, so no hairline of lawn shows between them
     const Y=(d,hh)=>north?fy-d-hh:fy+d;                     // top of a box that starts d metres in from the frontage and is hh deep
@@ -4982,6 +5017,7 @@ function sceneGround(L,G,base,rnd,m){
       put(ax+sg*run*0.3,d1+6.4,1.3*T,0,1);put(ax+sg*run*0.3+sg*3.8,d1+9.2,0.82*T,1,1);                                    // framing the far side of the path
       put(ax-sg*7,7.2,1.18*T,1,1);put(ax-sg*10.6,3.4,0.66*T,0,1);put(far-sg*2.6,d1+10,1.58*T,2,1);
       for(let k=0,n=floor(w*min(h,36)/170);k<n;k++){const x=x0+2+rnd()*(w-4),dp=2.5+rnd()*min(h-4,34),rr=(0.6+rnd()*0.75)*T,kk=floor(rnd()*3)%3;put(x,dp,rr,kk)}
+      for(let k=0,n=floor(w/7);k<n&&h>24;k++){const q=hash('pe'+i+'/'+k),x=x0+2+(k+(q%100)/100)*(w-4)/n;if((q>>>8)%10<7)put(x,min(h-1.5,34)-((q>>>12)%100)/100*3.5,1.4,(q>>>4)%3)}      // dense planting along the edge away from the street
       const seat=(x,dp,deg)=>{const y=fy+dir*dp;if(x>x0+2&&x<x1-2&&dp<h-1&&clearOf(x,dp,1.2)&&!placed.some(t=>hypot(t[0]-x,t[1]-y)<t[2]*0.8+0.8))bl+=bench(x,y,deg,u)};
       seat(ax+sg*2.9,5.9,90);seat(ax+sg*run*0.36,d1-2.6,0);if(br)seat(xb+sg*6.6,dB+2.5,0);
       for(let k=0;k<7;k++){const x=x0+3+rnd()*(w-6),dp=2+rnd()*min(h-4,30),y=fy+dir*dp;if(off(x,y)>2&&!placed.some(t=>hypot(t[0]-x,t[1]-y)<t[2]+0.6))s+=flowers(x,y,u)}
@@ -5004,6 +5040,9 @@ function sceneGround(L,G,base,rnd,m){
         FN.run('x',fy+dir*0.4,fa,fb,'rail',[[ex-3.4,ex+3.4]]);sd(x0+0.3);sd(x1-0.3);FN.run('x',fy+dir*rear,x0+0.3,x1-0.3,'rail')}
       label(lbl,x0+w/2,fy+dir*11.4,' p');
       for(let x=x0+4,k=0;x<x1;x+=9,k++)tree(x,fy+dir*23,1.9,k%3);
+      // a planted strip down each side of the car park, inside its rail, with trees that reach over the end bays
+      {const rear=min(h-0.4,27),d0=crn!=null?SPLAY+1.2:1.4;for(const xs of[x0+0.55,x1-2.05]){if(rear-d0<5)continue;s+=rc(xs,Y(d0,rear-d0-0.6),1.5,rear-d0-0.6,ART.tex.lawn,0.3);
+        for(let d=d0+1.6+(hash('ys'+i+xs)%20)/10;d<rear-1.8;d+=5.4+(hash('yt'+i+round(d))%30)/10)tree(xs+0.75,fy+dir*d,1.6,0)}}
     }else if(kind==='shops'){
       // a row of flat-roofed shops facing the footpath across a forecourt, awnings over it, a service yard and parking behind
       s+=rc(gx0,gy0,gw,gh,ART.tex.slab);
@@ -5013,6 +5052,7 @@ function sceneGround(L,G,base,rnd,m){
         const set=2.6+(cafe&&k===0?3.2:0),y=Y(set,H);
         shS+=roofShade(x,y,W,H,u,10,13,4);bl+=flatRoof(x,y,W,H,-dir,u,{awn:k%3,sky:[1,3,1][k%3],vents:[2,2,1][k%3]});
         if(cafe&&k===0)for(let tx=x+1.6;tx<x+W-1.2;tx+=2.6){const ty=fy+dir*1.7;bl+='<g data-u="'+reg([tx-1.1,ty-1.1,tx+1.1,ty+1.1],1)+'"><circle cx="'+f2(tx+0.08)+'" cy="'+f2(ty+0.12)+'" r=".5" fill="'+ART.shade+'" opacity=".18"/><circle cx="'+f2(tx)+'" cy="'+f2(ty)+'" r=".5" fill="'+ART.paint+'"/>'+rc(tx-1.07,ty-0.22,0.44,0.44,ART.timber,0.1)+rc(tx+0.63,ty-0.22,0.44,0.44,ART.timber,0.1)+'</g>'}
+        if(k>0&&clearOf(x-3*u,1,1.2))tree(x-3*u,fy+dir*1.05,1.4,k%3);                                    // a street tree in the paving between two shopfronts
         deep=max(deep,set+H);x+=W+6*u;k++}
       const dA=deep+3.4,hA=min(15,h-dA);
       if(hA>6){s+=rc(x0,Y(dA,hA),w,hA,ART.apron);let dv='';const nose=fy+dir*(dA+0.9);
@@ -5037,11 +5077,12 @@ function sceneGround(L,G,base,rnd,m){
       shS+=roofShade(bxx,byy,bw,bh,u,10,13,4);bl+=flatRoof(bxx,byy,bw,bh,-dir,u,{awn,awnW:min(bw*(wide?0.8:0.42),wide?30:13),sky:big?6:3,vents:2});
       for(let x=x0+3;x<x1-2;x+=7)if(x<bxx-2.5||x>bxx+bw+2.5)tree(x,fy+dir*(10+rnd()*8),1.7+rnd()*1.3,floor(rnd()*3)%3);
       for(let x=x0+2.5;x+4<x1;x+=11)if((x+4<ec-3.4||x>ec+3.4)&&!(wing&&x+4>wing[0]&&x<wing[1])){const hy=Y(5.6,14*u);shB+=hedgeShade(x,hy,64*u,u);bl+=hedge(x,hy,64*u,u)}      // planting, clear of the entrance
+      for(const o of[-1,1])for(const q of[ew/2+3.6,ew/2+10.8]){const x=ec+o*q;if(x>x0+2.5&&x<x1-2.5&&clearOf(x,3.1,1.5)&&!school)tree(x,fy+dir*3.1,2.4,0,0.4)}      // mature shade trees flanking the entrance
       {const tw=lbl.length*0.45,k=cut(2.4);label(lbl,clamp(ec-3.2-tw,x0+tw+0.6+(west?0:k),x1-tw-0.6-(west?k:0)),fy+dir*2.4)}
     }
   });
   // scn-c: built things, cut back where a junction takes a deeper splay off the block than the scenery leaves clear (trees simply overhang)
-  base.scn='<g fill="'+ART.shade+'" opacity=".2" class="scn-c">'+shB+'</g><g fill="'+ART.shade+'" opacity=".17">'+shT+'</g><g fill="'+ART.shade+'" opacity=".18" class="scn-c">'+shS+'</g><g class="scn-c scn-fence">'+FN.svg()+'</g><g class="scn-c">'+bl+'</g>'+top+lab;
+  base.scn='<g fill="'+ART.shade+'" opacity=".2" class="scn-c">'+shB+'</g><g fill="'+ART.shade+'" opacity=".18" class="scn-c">'+shS+'</g><g class="scn-c scn-fence">'+FN.svg()+'</g><g class="scn-c">'+bl+'</g>'+lab;
   base.fences=FN.list;base.fence0=FN.svg();
   // what the original street already stands on is never taken away
   {const P0=scnReserve(G);let sg=P0.length;for(const q of P0)sg+=round((q.bb[0]+q.bb[1]*3+q.bb[2]*7+q.bb[3]*13)*10);base.resSig=String(sg);for(const un of U)un.h0=un.b.some(q=>scnBoxHit(q,P0))}
@@ -5696,28 +5737,26 @@ const rc=(x,y,w,h,fill,rx,ex)=>'<rect x="'+n3(x)+'" y="'+n3(y)+'" width="'+n3(w)
 // Each canopy is therefore also kept as a picture of itself, drawn once at start from the same shapes. The picture stands in the
 // definition at ordinary zoom and the shapes when zoomed close (canopyDetail, called from applyView). Until the pictures exist
 // the shapes show.
-const CANOPY={shape:[],pic:[],close:true,ready:false};
+const CANOPY={shape:{},pic:{},close:true,ready:false,list:[0,1,2,3,4,5].map(k=>({id:'tree'+k,B:45,N:384}))};      // (the shrub tiles of the planting join this list: 66_plant.js)
 function artDefs(){
   if(typeof Image!=='undefined'&&typeof document!=='undefined')setTimeout(canopyPictures,0);
-  return ATLAS_DEFS;
+  return ATLAS_DEFS+PLANT.defs();
 }
 function canopyPictures(){
-  const N=384,B=45;let left=6;
-  for(let k=0;k<6;k++){const g=document.getElementById('tree'+k);if(!g)return;CANOPY.shape[k]=g.innerHTML;
+  let left=CANOPY.list.length;
+  for(const q of CANOPY.list){const g=document.getElementById(q.id),N=q.N,B=q.B;if(!g)return;CANOPY.shape[q.id]=g.innerHTML;
     const im=new Image();
     im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=N;c.getContext('2d').drawImage(im,0,0,N,N);
-      CANOPY.pic[k]='<image x="'+(-B)+'" y="'+(-B)+'" width="'+2*B+'" height="'+2*B+'" href="'+c.toDataURL('image/png')+'"/>';
+      CANOPY.pic[q.id]='<image x="'+(-B)+'" y="'+(-B)+'" width="'+2*B+'" height="'+2*B+'" href="'+c.toDataURL('image/png')+'"/>';
       if(--left===0){CANOPY.ready=true;const want=CANOPY.close;CANOPY.close=true;canopyDetail(want&&typeof A!=='undefined'&&A.view?A.view.k>=20:false)}}catch(err){}};
-    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+(-B)+' '+(-B)+' '+2*B+' '+2*B+'" width="'+N+'" height="'+N+'">'+CANOPY.shape[k]+'</svg>')}
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+(-B)+' '+(-B)+' '+2*B+' '+2*B+'" width="'+N+'" height="'+N+'">'+CANOPY.shape[q.id]+'</svg>')}
 }
 function canopyDetail(close){
   if(!CANOPY.ready||close===CANOPY.close)return;CANOPY.close=close;
-  for(let k=0;k<6;k++){const g=document.getElementById('tree'+k);if(g)g.innerHTML=close?CANOPY.shape[k]:CANOPY.pic[k]}
+  for(const q of CANOPY.list){const g=document.getElementById(q.id);if(g)g.innerHTML=close?CANOPY.shape[q.id]:CANOPY.pic[q.id]}
 }
-const treeKind=(k,h)=>+'000344113335222204'[(k%3)*6+(h>>>0)%6];
 // the light falls from the same side of the screen whichever side traffic drives on (SIDE.sx is -1 where the map is drawn flipped)
-const treeUse=(x,y,r,k,own)=>'<use href="#tree'+(k||0)+'" transform="translate('+n3(x)+' '+n3(y)+') scale('+(SIDE.right&&!own?'-'+(r/40).toFixed(4)+' ':'')+(r/40).toFixed(4)+')"/>';
-const treeShade=(x,y,r)=>'<circle cx="'+n3(x+SIDE.sx()*r*0.2)+'" cy="'+n3(y+r*0.3)+'" r="'+n3(r*0.975)+'"/>';
+const treeUse=(x,y,r,k,own,op)=>'<use href="#tree'+(k||0)+'"'+(op?' class="pl-c" opacity="'+op+'"':'')+' transform=""translate('+n3(x)+' '+n3(y)+') scale('+(SIDE.right&&!own?'-'+(r/40).toFixed(4)+' ':'')+(r/40).toFixed(4)+')"/>';
 
 /* ---------- vehicles: local frame has the front at x = 0 and the rear at x = -length ---------- */
 function carArt(col,cross){
@@ -5820,6 +5859,393 @@ const lampHead=(deg,more)=>{more=more||[];const W=2.02+0.54*more.length,well=x=>
   lamp=x=>deg==null?'<circle cx="'+x+'" r=".25" fill="'+ART.lamp.off+'"/>':arrow(x,deg);
   return'<rect x="-.38" y="-.27" width="'+n3(W)+'" height=".86" rx=".3" fill="'+ART.shade+'" opacity=".2"/><g><rect x="-.5" y="-.43" width="'+n3(W)+'" height=".86" rx=".3" fill="'+ART.glass+'"/>'+well(-0.03)+well(0.51)+well(1.05)+more.map((d,i)=>well(1.59+0.54*i)).join('')+'</g>'+lamp(-0.03)+lamp(0.51)+lamp(1.05)+more.map((d,i)=>arrow(1.59+0.54*i,d)).join('')};
 const beacon=(x,y)=>'<circle cx="'+n3(x+4*AU)+'" cy="'+n3(y+6*AU)+'" r="'+n3(8*AU)+'" fill="'+ART.shade+'" opacity=".2"/><circle cx="'+n3(x)+'" cy="'+n3(y)+'" r="'+n3(8*AU)+'" fill="'+ART.glass+'"/><circle cx="'+n3(x)+'" cy="'+n3(y)+'" r="'+n3(5*AU)+'" fill="'+ART.beacon+'"/>';
+/* ---------- Junction: planting ----------
+   Trees, low shrubbery and groundcover of the whole map, worked out from the built geometry. Nothing here is gameplay: it is drawn
+   only. Everything is a pure function of the place it stands in (a seeded hash of where it is along its road, or of its map
+   position), so it is the same at every zoom, during simulation and after a reload, and a tree keeps its species and size when
+   another part of the road is edited.
+   A planting area is a polygon taken from the resolved geometry: a nature strip, a planted median, an island, a garden bed on
+   private land. A tree is a trunk (which must stand in an area, clear of driveways, crossings, signals and objects), a canopy and a
+   shadow (which may reach beyond it). Shrubbery is laid inside its area and clipped to it.
+   Species (the six canopies of the artwork, kept as drawn): 0 Myrtle, 1 Olive, 2 Blue gum, 3 Sage, 4 Forest, 5 Wattle. */
+const PLANT={SP:['Myrtle','Olive','Blue gum','Sage','Forest','Wattle'],CLS:['Sapling','Young','Established','Mature','Large mature'],
+  Q:[[0,1.5],[0.1,2.5],[0.3,3.5],[0.65,5],[0.9,7],[1,10]],        // share of trees below each canopy diameter (m): 10% saplings ... 10% large mature
+  OP:[0.95,0.9,0.85,0.8,0.75],FADE:0.3,                           // canopy opacity by maturity; over the thing being edited
+  // which species grow where: weights for Myrtle, Olive, Blue gum, Sage, Forest, Wattle
+  W:{street:[50,14,8,10,11,7],sunny:[20,48,4,10,8,10],big:[20,8,48,4,13,7],garden:[14,14,5,45,12,10],park:[10,8,18,15,42,7],civic:[30,14,8,10,31,7]},
+  TILE:{sh:{n:6,a:1.5,b:0.55},gc:{n:4,a:1.3,b:0.45},bd:{n:4,a:1.3,b:1.3}},BED:'#8FA66B'};
+PLANT.u=(key,salt)=>{let h=(hash(key)+(salt||0)*0x9e3779b9)>>>0;h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;return(h>>>0)/4294967296};
+PLANT.dia=u=>{const Q=PLANT.Q;for(let i=1;i<Q.length;i++)if(u<=Q[i][0])return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*(u-Q[i-1][0])/(Q[i][0]-Q[i-1][0]);return 10};
+PLANT.cdf=d=>{const Q=PLANT.Q;if(d<=1.5)return 0;for(let i=1;i<Q.length;i++)if(d<=Q[i][1])return Q[i-1][0]+(Q[i][0]-Q[i-1][0])*(d-Q[i-1][1])/(Q[i][1]-Q[i-1][1]);return 1};
+PLANT.cls=d=>d<2.5?0:d<3.5?1:d<5?2:d<7?3:4;
+PLANT.pick=(w,u)=>{let t=0;for(const x of w)t+=x;u*=t;for(let i=0;i<w.length;i++){u-=w[i];if(u<0)return i}return 0};
+// One tree. key: its lasting identity. cap: the largest canopy radius the place allows (the maturity spread is kept below it, so a
+// narrow strip grows smaller trees of every size it can hold); lo, hi: the part of the spread to draw from (0..1); grp: the
+// planting it belongs to, which leans towards one species.
+PLANT.tree=(key,x,y,ctx,cap,o)=>{
+  o=o||{};if(cap!=null&&cap<0.75)return null;
+  const top=cap==null?1:PLANT.cdf(min(10,2*cap)),lo=(o.lo||0)*top,hi=(o.hi==null?1:o.hi)*top,d=PLANT.dia(lo+(hi-lo)*PLANT.u(key,1)),c=PLANT.cls(d),W=PLANT.W[ctx]||PLANT.W.street;
+  const sp=o.sp!=null&&PLANT.u(key,5)<0.5?o.sp:PLANT.u(key,2)<0.55?PLANT.pick(W,PLANT.u(o.grp||key,7)):PLANT.pick(W,PLANT.u(key,3));
+  return{id:key,x,y,r:d/2,sp,c,op:PLANT.OP[c],rot:0,ctx};      // (never turned: the light falls on every crown from the upper left)
+};
+// a tree whose size is fixed by what it is (a tree the player placed, a protected tree): species from its identity, opacity from its size
+PLANT.fixed=(key,x,y,r,ctx)=>{const c=PLANT.cls(2*r);return{id:key,x,y,r,sp:PLANT.pick(PLANT.W[ctx||'street'],PLANT.u(key,3)),c,op:PLANT.OP[c],rot:0,ctx:ctx||'street',fix:1}};
+
+/* ---- the shrub component: tiles built once from the park planting of the artwork (#meadow-art) ----
+   The artwork's meadow is nine mounds; each is three soft foliage layers (darker towards the middle) under some eighteen sprigs,
+   and a sprig is a cluster of leaves with a few pale, cream or muted yellow flowers. The tiles reuse those very shapes:
+   sh = low shrubbery (overlapping foliage, the odd flower), gc = groundcover (light and sparse, in flower), bd = a garden bed
+   clump (dense and layered). Like the canopies, each tile is also kept as a picture of itself for ordinary zoom. */
+PLANT.defs=()=>{
+  if(PLANT._defs!=null)return PLANT._defs;const i=ATLAS_DEFS.indexOf('<g id="meadow-art"');if(i<0)return PLANT._defs='';
+  const src=ATLAS_DEFS.slice(i,ATLAS_DEFS.indexOf('</g>',i)),mounds=[],sprigs=[];let cur=null,leaf=null;
+  const box=d=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;for(const m of d.matchAll(/M(-?[\d.]+) (-?[\d.]+)a(-?[\d.]+)/g)){const r=+m[3],x=+m[1]+r,y=+m[2];x0=min(x0,x-r);x1=max(x1,x+r);y0=min(y0,y-r);y1=max(y1,y+r);n++}return{n,cx:(x0+x1)/2,cy:(y0+y1)/2,r:max(x1-x0,y1-y0)/2}};
+  for(const m of src.matchAll(/<path d="([^"]+)" fill="([^"]+)" opacity="([^"]+)"\/>/g)){const b=box(m[1]),p={d:m[1],f:m[2],o:m[3],b};
+    if(b.n>20){if(!cur||cur.length===3){cur=[];mounds.push(cur)}cur.push(p);leaf=null}else if(b.n>9)leaf=p;else if(leaf){sprigs.push({leaf,dots:p,fl:p.f!=='#D4DFB7'});leaf=null}}
+  if(!mounds.length||sprigs.length<12)return PLANT._defs='';
+  const P=(p,o)=>'<path d="'+p.d+'" fill="'+p.f+'" opacity="'+(o||p.o)+'"/>',leafy=sprigs.filter(s=>!s.fl),bloom=sprigs.filter(s=>s.fl);
+  const mound=(q,x,y,R,n,o)=>{const M=mounds[q%mounds.length],b=M[0].b;let s='<g transform="translate('+n3(x)+' '+n3(y)+') scale('+(R/b.r).toFixed(4)+') translate('+n3(-b.cx)+' '+n3(-b.cy)+')">';for(let k=0;k<n&&k<M.length;k++)s+=P(M[k],o&&o[k]);return s+'</g>'};
+  const sprig=(S,x,y,a,sc)=>{const b=S.leaf.b;return'<g transform="translate('+n3(x)+' '+n3(y)+') rotate('+round(a)+') scale('+sc+') translate('+n3(-b.cx)+' '+n3(-b.cy)+')">'+P(S.leaf,'.82')+P(S.dots)+'</g>'};
+  let s='';const T=PLANT.TILE;
+  for(let v=0;v<T.sh.n;v++){const q=rng(911+v*7);let g='';                                    // low shrubbery: a run of overlapping foliage, darker beneath
+    for(let k=0;k<4;k++)g+=mound(floor(q()*9),-1.02+k*0.68+(q()-0.5)*0.14,(q()-0.5)*0.1,0.56+q()*0.08,3,['.5','.62','.6']);
+    for(let k=0;k<7;k++){const fl=k===2&&v%2===0||k===5&&v%3===0,L=fl?bloom:leafy;g+=sprig(L[floor(q()*L.length)],-1.16+k*0.39+(q()-0.5)*0.16,(q()-0.5)*0.42,q()*360,0.5)}
+    s+='<g id="sh'+v+'">'+g+'</g>'}
+  for(let v=0;v<T.gc.n;v++){const q=rng(577+v*13);let g='';                                    // groundcover: light and sparse over the grass, in flower
+    for(let k=0;k<3;k++)g+=mound(floor(q()*9),-0.8+k*0.8+(q()-0.5)*0.3,(q()-0.5)*0.12,0.42+q()*0.1,2,['.42','.3']);
+    for(let k=0;k<4;k++)g+=sprig(bloom[floor(q()*bloom.length)],-0.95+k*0.63+(q()-0.5)*0.3,(q()-0.5)*0.36,q()*360,0.44);
+    s+='<g id="gc'+v+'">'+g+'</g>'}
+  for(let v=0;v<T.bd.n;v++){const q=rng(313+v*17);let g=mound(floor(q()*9),0,0,1.3,3,['.55','.6','.62']);      // a garden bed clump: dense, layered
+    for(let k=0;k<3;k++){const a=q()*6.283;g+=mound(floor(q()*9),cos(a)*0.55,sin(a)*0.55,0.62,3,['.4','.5','.55'])}
+    for(let k=0;k<10;k++){const a=k*2.4+q(),rr=0.18+0.78*sqrt((k+0.5)/10),L=k%3===1?bloom:leafy;g+=sprig(L[floor(q()*L.length)],cos(a)*rr,sin(a)*rr,q()*360,0.62)}
+    s+='<g id="bd'+v+'">'+g+'</g>'}
+  return PLANT._defs=s;
+};
+for(const t in PLANT.TILE)for(let v=0;v<PLANT.TILE[t].n;v++)CANOPY.list.push({id:t+v,B:t==='bd'?1.75:1.9,N:112});
+
+/* ---- laying shrubbery ---- */
+// a new, empty set of planting: areas (the polygons), beds (filled polygons under garden beds), tiles (shrub pieces), trees
+PLANT.set=()=>({areas:[],beds:[],soft:[],tiles:[],trees:[]});
+// shrubbery along a band between two lateral lines of a road (dl, dr: offsets at a station), from station a to b
+PLANT.run=(P,R,dl,dr,a,b,cfg,key,kind)=>{
+  if(cfg!=="grass"&&b-a<3.2)return null;      // a run too short to read as planting is left as grass
+  const m=0.1,ring=[],back=[];if(b-a<1.2)return 0;
+  for(let s=a,i=0;i<400;i++){ring.push(ptAt(R,s,dl(s)+m));back.push(ptAt(R,s,dr(s)-m));if(s>=b)break;s=min(b,s+1)}
+  const poly=ring.concat(back.reverse());P.areas.push({kind:kind||'strip',cfg,poly,road:R.id,s0:a,s1:b});
+  const T=PLANT.TILE,wm=dr((a+b)/2)-dl((a+b)/2)-2*m,rows=cfg==='bed'?max(1,round(wm/1.7)):wm>2.5?2:1;
+  // the ground under shrubs is darker than lawn: a bed is filled edge to edge, a run of shrubbery a little inside its ends
+  if(cfg==='bed')P.beds.push(poly);else if(cfg!=='gc'&&b-a>2.4){const q=[],q2=[],i=min(0.38,(dr((a+b)/2)-dl((a+b)/2))*0.3);for(let s=a+0.7;;s=min(b-0.7,s+1)){q.push(ptAt(R,s,dl(s)+m+i));q2.push(ptAt(R,s,dr(s)-m-i));if(s>=b-0.7)break}P.soft.push(q.concat(q2.reverse()))}
+  for(let row=0;row<rows;row++){
+    // mixed planting: shrubs along one side, groundcover along the other
+    const t=cfg==='bed'?'bd':cfg==='gc'?'gc':cfg==='mixed'&&rows>1&&row===1?'gc':'sh',tt=T[t],wr=wm/rows,sc=clamp(wr/(2*tt.b*0.92),0.55,t==='bd'?1.15:1.45),len=2*tt.a*sc,adv=len*(cfg==='gc'?0.95:0.72),e=min(len*0.44,(b-a)/2),n=max(1,round((b-a-2*e)/adv)+1);      // the end pieces stand inside the run, so its ends are foliage and not a cut
+    for(let i=0;i<n;i++){const s=n>1?a+e+(b-a-2*e)*i/(n-1):(a+b)/2,h=PLANT.u(key+'/'+row+'/'+i,11),w=dr(s)-dl(s)-2*m;if(w<0.5)continue;
+      const wl=w/rows,sl=min(sc,max(0.42,wl/(2*tt.b*0.92))),d=dl(s)+m+wl*(row+0.5)+(h-0.5)*max(0,wl-2*tt.b*sl)*0.8,c=polyAt(R.al,R.cum,R.wa||R.wb?warpS(R,s,d):s,R.tg),p=ptAt(R,s,d);
+      P.tiles.push({t:t+floor(h*977)%tt.n,x:f2(p[0]),y:f2(p[1]),a:round(atan2(c[3],c[2])*180/PI+(h<0.5?0:180)+(PLANT.u(key+i,12)-0.5)*(t==='bd'?360:10)),s:f2(sl)})}}
+  return b-a;
+};
+// shrubbery filling a polygon: clumps on a jittered grid, each as large as its distance to the edge allows
+PLANT.fill=(P,poly,cfg,key,kind,wd)=>{
+  if(!poly||poly.length<3)return;const ring=poly.concat([poly[0]]);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of poly){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}
+  P.areas.push({kind:kind||'bed',cfg,poly});if(cfg==='bed')P.beds.push(poly);
+  const t=cfg==='gc'?'gc':cfg==='sh'?'sh':'bd',tt=PLANT.TILE[t],g=clamp((wd||9)*0.56,0.8,cfg==='gc'?1.9:t==='sh'?1.25:1.45);let row=0;      // (wd: how wide the polygon is, where that is known: a narrow bed is planted more closely)
+  for(let y=y0+g*0.3;y<y1;y+=g*0.87,row++)for(let x=x0+g*0.3+(row&1)*g*0.5;x<x1;x+=g){
+    const k=key+'/'+round((x-x0)*4)+'/'+round((y-y0)*4),p=[x+(PLANT.u(k,1)-0.5)*g*0.4,y+(PLANT.u(k,2)-0.5)*g*0.4];if(!pip(p,poly))continue;
+    const d=polyDist(p,ring),lim=t==='bd'?0.8:tt.b;if(d<0.28)continue;
+    if(cfg==='mixed'&&PLANT.u(k,5)<0.3){P.tiles.push({t:'gc'+floor(PLANT.u(k,3)*97)%PLANT.TILE.gc.n,x:f2(p[0]),y:f2(p[1]),a:round(PLANT.u(k,4)*360),s:f2(clamp(d/0.5,0.5,1.1))});continue}
+    P.tiles.push({t:t+floor(PLANT.u(k,3)*97)%tt.n,x:f2(p[0]),y:f2(p[1]),a:round(PLANT.u(k,4)*360),s:f2(clamp(d/lim,0.42,t==='bd'?1.05:1.3))})}
+};
+// what to grow in a median or an island, by the width there is to grow it in (m): nothing below 0.8, groundcover to 1.5, low
+// shrubbery (and the odd small tree) to 2.5, mixed shrubbery and established trees to 4, garden beds and larger trees beyond
+PLANT.byWidth=w=>w<0.8?null:w<1.5?{cfg:'gc',tree:0}:w<2.5?{cfg:'sh',tree:0.3,dia:3.5}:w<4?{cfg:'mixed',tree:0.65,dia:5}:{cfg:'bed',tree:1,dia:10};
+
+/* ---- the road reserve ---- */
+// where along a straight road a place is, measured on the map and not from the road's ends: planting stays where it is when the
+// road is trimmed, lengthened or cut in two. A curved road is measured from the start of its chain.
+PLANT.frame=R=>{const al=R.al,a=al[0],b=al[al.length-1],u=unit(sub(b,a));let dev=0;for(const p of al){const v=sub(p,a);dev=max(dev,abs(v[0]*u[1]-v[1]*u[0]))}
+  return dev<0.08?{c0:dot(a,u),key:'L'+round(atan2(u[1],u[0])*18/PI)+':'+round((a[1]*u[0]-a[0]*u[1])/2)}:{c0:R.ch||0,key:'C'+R.chP}};
+// the things planting must leave seen: every signal head and hold line, as circles
+PLANT.keep=G=>{const o=[];if(!G.net)return o;
+  for(const s of G.net.segs){if(s.kind!=='lane')continue;const ap=s.thrSeg||s;if(!ap.next||!ap.next.some(x=>x.kind==='conn')||!ap.cum)continue;
+    const c=polyAt(ap.pts,ap.cum,min(ap.len-0.05,(ap.gate||0)+0.45)),nn=[-c[3],c[2]],hw=(s.ws?s.ws[s.ws.length-1]:3)/2,a=sub(c,mul(nn,hw)),b=add(c,mul(nn,hw));
+    o.push({p:[c[0],c[1]],r:hw+0.3});for(const[p,d]of[[a,-1],[b,1]])for(const t of[0.9,1.9,2.8])o.push({p:add(p,mul(nn,d*t)),r:1})}
+  for(const x of G.net.xings||[])if(x.type!=='un'&&x.R){const R=x.R,j=jNear(R,x.sm);for(const p of[R.P[0][j],R.P[R.D.length-1][j]])o.push({p,r:x.sig?1.4:0.9})}
+  return o};
+PLANT.road=G=>{
+  const P=PLANT.set(),D=G.D,base=G.base||{},prot=base.prot||[],keep=PLANT.keep(G),SEG=24,endJ={};
+  for(const JN of G.jl)if(!JN.tr)for(const Ar of JN.arms)endJ[Ar.R.id+Ar.end]=JN;
+  // everything standing on the map that planting must stay off: [x, y, radius]
+  const things=[];for(const o of D.objs||[])things.push([o.x,o.y,(OBJ[o.t]?OBJ[o.t].r:1)*(o.sc||1),o.t]);
+  for(const it of K.items(G))things.push([it.x,it.y,(OBJ[it.t]?OBJ[it.t].r:1)*(it.sc||1),it.t]);
+  for(const d of D.dets||[]){const g=K.detGeo(G,d);if(g)things.push([g.p[0],g.p[1],1.6,'det'])}
+  for(const cp of D.parks||[])for(const a of cp.acc||[])if(a.p)things.push([a.p[0],a.p[1],1.2,'sign']);
+  const lit=(x,y,r)=>{let cap=r;for(const k of keep){const d=hypot(k.p[0]-x,k.p[1]-y)-k.r;if(d<cap)cap=d}return cap};
+  const free=(x,y,r)=>!things.some(t=>hypot(t[0]-x,t[1]-y)<r+t[2]+0.4);
+  const cut=(iv,ex)=>{let o=iv;for(const e of ex){const n=[];for(const q of o){if(e[1]<=q[0]||e[0]>=q[1]){n.push(q);continue}if(e[0]>q[0])n.push([q[0],e[0]]);if(e[1]<q[1])n.push([e[1],q[1]])}o=n}return o};
+  const inEx=(s,ex)=>ex.some(e=>s>e[0]&&s<e[1]);
+  for(const R of G.rl){
+    if(!R.m||!R.m.strips||R.sB-R.sA<2)continue;
+    const r=R.m,n=R.n,ns=r.strips.length,F=PLANT.frame(R),jm=n>>1,big=r.strips.filter(st=>st.use==='lane'||st.use==='bus').length>=4;
+    // the carriageway at a sample: first and last strip that is not level with the footpath
+    let ca=-1,cb=-1;r.strips.forEach((st,k)=>{if((!USE[st.use]||!USE[st.use].lvl)&&wAt(R,k,jm)>0.2){if(ca<0)ca=k;cb=k}});
+    const kerbD=(sd,s)=>ca<0?null:edgeD(r.edges[sd<0?ca:cb+1],s);
+    const xs=(G.net&&G.net.xings||[]).filter(x=>x.R===R&&x.type!=='un');
+    // what lies across each side of the road: driveways and entrances, car park accesses, crossings (shrubs stop short of them, trees further)
+    const exS={'-1':[],'1':[],'0':[]},exT={'-1':[],'1':[],'0':[]};
+    for(const p of prot){if(p.road!==R.id||p.off)continue;if(p.t==='tree'){exT[p.side].push([p.s-6,p.s+6]);continue}const hw=p.t==='drive'?2.4:p.t==='emerg'?3:2.2;exS[p.side].push([p.s-hw-0.7,p.s+hw+0.7]);exT[p.side].push([p.s-hw-2.2,p.s+hw+2.2])}
+    for(const cp of D.parks||[])for(const a of cp.acc||[])if(a.road===R.id){exS[a.side].push([a.s-6.2,a.s+6.2]);exT[a.side].push([a.s-8,a.s+8])}
+    for(const x of xs)for(const sd of[-1,0,1]){exS[sd].push([x.s0-1.6,x.s1+1.6]);exT[sd].push([x.s0-3.6,x.s1+3.6])}
+    for(const e of['a','b']){const JN=endJ[R.id+e];if(!JN)continue;const at=e==='a'?R.sA:R.sB,sg=e==='a'?1:-1;
+      for(const sd of[-1,1]){exS[sd].push(sg>0?[-1e9,at+5]:[at-5,1e9]);exT[sd].push(sg>0?[-1e9,at+7]:[at-7,1e9])}
+      exS[0].push(sg>0?[-1e9,at+7]:[at-7,1e9]);exT[0].push(sg>0?[-1e9,at+11]:[at-11,1e9])}
+    // objects standing in a band of the road keep shrubs back along it
+    const objEx=(dl,dr,a,b)=>{const o=[];for(const t of things){if(t[3]==='tree'||t[3]==='shrub')continue;let bj=-1,bd=1e9;for(let j=0;j<n;j+=2){const q=R.base[j],d=hypot(q[0]-t[0],q[1]-t[1]);if(d<bd){bd=d;bj=j}}if(bj<0||bd>40)continue;
+      const q=R.base[bj],dd=-(t[0]-q[0])*q[3]+(t[1]-q[1])*q[2],s=R.S[bj]+(t[0]-q[0])*q[2]+(t[1]-q[1])*q[3];if(s<a-3||s>b+3||dd<dl(s)-t[2]-0.3||dd>dr(s)+t[2]+0.3)continue;o.push([s-t[2]-0.5,s+t[2]+0.5])}return o};
+    // one tree, if its place allows it
+    const tree=(key,s,d,ctx,cap,o,area)=>{const p=ptAt(R,s,d),t=PLANT.tree(key,p[0],p[1],ctx,cap,o);if(!t)return;const c2=lit(p[0],p[1],t.r);if(c2<t.r){if(c2<0.8)return;t.r=c2;t.c=PLANT.cls(2*c2);t.op=PLANT.OP[t.c]}
+      if(!free(p[0],p[1],min(t.r,1.2)))return;t.road=R.id;t.s=s;t.area=area;P.trees.push(t)};
+    r.strips.forEach((st,k)=>{
+      if(st.use!=='verge'||!/^(grass|bed|mulch|soil)$/.test(st.fin||USE.verge.fin))return;
+      const e0=r.edges[k],e1=r.edges[k+1],dl=s=>edgeD(e0,s),dr=s=>edgeD(e1,s),w=s=>dr(s)-dl(s),ct=stripCut(R,k);
+      let sa=R.sA+ct[0],sb=R.sB-ct[1];if(st.ext){sa=max(sa,st.ext[0]);sb=min(sb,st.ext[1])}if(sb-sa<3)return;
+      const side=ca<0?((R.D[k][jm]+R.D[k+1][jm])/2<0?-1:1):k<ca?-1:k>cb?1:0,ord=side<0?k:side>0?ns-1-k:k-ca,sk=F.key+'/'+side+'/'+ord;
+      const nb=r.strips[k+(side<0?1:-1)],byPark=side!==0&&nb&&nb.use==='park';
+      const exs=exS[side].concat(objEx(dl,dr,sa,sb)),ext=exT[side],AREA=P.areas.length;
+      // a planting area of the strip itself, for trees that stand in open grass
+      const lawn={kind:side?'strip':'median',cfg:'grass',road:R.id,s0:sa,s1:sb,poly:null,dl,dr,R};P.areas.push(lawn);
+      const ok=(s,min_)=>s>sa+0.4&&s<sb-0.4&&w(s)>=min_&&w(s-1.2)>=min_*0.85&&w(s+1.2)>=min_*0.85;
+      const shrubs=(a,b,cfg,key)=>{for(const q of cut([[max(a,sa+0.3),min(b,sb-0.3)]],exs)){let x0=null;      // only where the strip is wide enough to hold them
+          for(let s=q[0];;s=min(q[1],s+0.5)){const good=w(s)>=0.9;if(good&&x0==null)x0=s;if((!good||s>=q[1])&&x0!=null){if(s-x0>=1.8)PLANT.run(P,R,dl,dr,x0,s,cfg,key+'/'+round(x0+F.c0),side?'strip':'median');x0=null}if(s>=q[1])break}}};
+      if(side!==0){
+        // Nature strip. Every 24 m of the street is one of: open grass with a tree, a small group of trees, shrubbery under trees,
+        // intermittent flowering groundcover, a longer planted run, or plain grass. How often the planted kinds come up gives the
+        // street between 30% and 60% of its strips under shrubs; a busier street is planted more, one with kerbside parking less.
+        const lush=clamp(0.3+0.3*PLANT.u(sk,21)+(big?0.08:0)-(byPark?0.08:0),0.3,0.6),ctx=big?'big':side<0===(R.al[R.al.length-1][0]-R.al[0][0]+R.al[R.al.length-1][1]-R.al[0][1]>0)?'sunny':'street';
+        const T=(key,s,o)=>{if(!ok(s,1.2)||inEx(s,ext))return;const jit=(PLANT.u(key,31)-0.5)*min(0.5,w(s)-1.1),d=(dl(s)+dr(s))/2+jit,kd=kerbD(side,s),cap=kd==null?2.2:min(abs(d-kd)+1.7,abs(d-(side<0?dl(s):dr(s)))+3.6);tree(key,s,d,ctx,cap,o,AREA)};
+        for(let g=floor((sa+F.c0)/SEG);g*SEG-F.c0<sb;g++){const gk=sk+'/'+g,S=x=>g*SEG-F.c0+x,u=q=>PLANT.u(gk,40+q),a=u(0),og={grp:sk+'/'+floor(g/3)};
+          // neighbours are never alike: each tree draws its size from a different quarter of the spread than the trees next to it
+          const o=i=>{const q=((3*g+i)%4+4)%4;return{grp:og.grp,lo:q/4,hi:(q+1)/4}};
+          const pE=0.6*lush,pC=0.5*lush,pD=0.5*lush,rest=1-pE-pC-pD;
+          if(a<pE){shrubs(S(1.5+2*u(1)),S(21+1.5*u(2)),'sh',gk);if(u(5)<0.75)T(gk+'/t0',S(6.5+3*u(3)),o(0));if(u(6)<0.7)T(gk+'/t1',S(15+3*u(4)),o(1))}
+          else if(a<pE+pC){const x0=3+3*u(1),x1=14+6*u(2);shrubs(S(x0),S(x1),u(7)<0.3?'gc':'sh',gk);T(gk+'/t0',S(x0+2+2*u(3)),o(0));if(u(4)<0.55)T(gk+'/t1',S(x1-2-u(5)),o(1))}
+          else if(a<pE+pC+pD){const p1=2+2*u(1),p2=10+2*u(3);shrubs(S(p1),S(p1+4+2*u(2)),'gc',gk+'a');shrubs(S(p2),S(p2+4.5+u(4)),'gc',gk+'b');if(u(6)<0.6)shrubs(S(18+u(2)),S(21.6+u(2)*0.5),'gc',gk+'c');if(u(5)<0.6)T(gk+'/t0',S(8.6+0.8*u(7)),o(0))}
+          else{const b=(a-pE-pC-pD)/rest;
+            if(b<0.5)T(gk+'/t0',S(6+12*u(1)),o(0));                                               // open grass, one tree
+            else if(b<0.8){const t0=4+4*u(1);T(gk+'/t0',S(t0),o(0));T(gk+'/t1',S(t0+4.6+2*u(2)),o(1));if(u(3)<0.5)T(gk+'/t2',S(t0+10.4+2*u(4)),o(2))}}      // a small group
+        }
+      }else PLANT.median(P,R,dl,dr,sa,sb,F,sk,exs,ext,tree,AREA,endJ);
+    });
+    // protected trees of the place stand where they always stood
+    for(const p of prot)if(p.t==='tree'&&p.road===R.id){const c=ptAt(R,p.s,p.d),t=PLANT.fixed('prot'+round(c[0])+','+round(c[1]),c[0],c[1],2.3,'street');t.prot=1;t.road=R.id;t.s=p.s;P.trees.push(t)}
+  }
+  // planted medians: the top of each raised deck that is finished in grass or planting
+  if(G.kx)for(const o of G.kx.stacks){if(o.off||!o.inset||KMAT[o.inset.mat]!==2||!o.R)continue;const R=o.R,r=R.m,ins=o.inset,eL=r.edges[o.k],eR=r.edges[o.k+1];if(!eL||!eR)continue;
+    const c=s=>(edgeD(eL,s)+edgeD(eR,s))/2,hw=s=>max(0,ins.top(s)/2),dl=s=>c(s)-hw(s),dr=s=>c(s)+hw(s),F=PLANT.frame(R),sk=F.key+'/m'+round(c((ins.v0+ins.v1)/2)*2);
+    const xs=(G.net&&G.net.xings||[]).filter(x=>x.R===R&&x.type!=='un'),exs=[],ext=[],AREA=P.areas.length;
+    for(const x of xs){exs.push([x.s0-1.6,x.s1+1.6]);ext.push([x.s0-3.6,x.s1+3.6])}
+    for(const t of things){let bj=-1,bd=1e9;for(let j=0;j<R.n;j+=2){const q=R.base[j],d=hypot(q[0]-t[0],q[1]-t[1]);if(d<bd){bd=d;bj=j}}if(bj<0||bd>30)continue;
+      const q=R.base[bj],dd=-(t[0]-q[0])*q[3]+(t[1]-q[1])*q[2],s=R.S[bj]+(t[0]-q[0])*q[2]+(t[1]-q[1])*q[3];if(dd<dl(s)-t[2]-0.3||dd>dr(s)+t[2]+0.3)continue;
+      if(t[3]==='tree')ext.push([s-5,s+5]);else if(t[3]!=='shrub'){exs.push([s-t[2]-0.5,s+t[2]+0.5]);ext.push([s-t[2]-1.5,s+t[2]+1.5])}}
+    P.areas.push({kind:'median',cfg:'grass',road:R.id,s0:ins.v0,s1:ins.v1,poly:ins.poly,dl,dr,R});
+    const tree=(key,s,d,ctx,cap,oo,area)=>{const p=ptAt(R,s,d),t=PLANT.tree(key,p[0],p[1],ctx,cap,oo);if(!t)return;let cap2=t.r;for(const k of keep){const q=hypot(k.p[0]-p[0],k.p[1]-p[1])-k.r;if(q<cap2)cap2=q}if(cap2<t.r){if(cap2<0.8)return;t.r=cap2;t.c=PLANT.cls(2*cap2);t.op=PLANT.OP[t.c]}
+      if(!free(p[0],p[1],min(t.r,1.2)))return;t.road=R.id;t.s=s;t.area=area;P.trees.push(t)};
+    PLANT.median(P,R,dl,dr,ins.v0,ins.v1,F,sk,exs,ext,tree,AREA,endJ)}
+  // roundabout centres and landscaped islands
+  for(const JN of G.jl){
+    if(JN.rb&&JN.ri>2.2){const rb=JN.ri-1.3,key='rb'+round(JN.p[0])+','+round(JN.p[1]);PLANT.island(P,circlePts(JN.p,rb,28),JN.p,rb,key,min(JN.ri-0.4,5),keep)}
+    for(const fc of JN.faces||[])if(fc.t&&fc.t.auto&&fc.inset&&KMAT[fc.inset.mat]===2&&fc.inset.poly){const pl=fc.inset.poly,c=centroid(pl);PLANT.island(P,pl,c,polyDist(c,pl.concat([pl[0]])),'fc'+round(c[0])+','+round(c[1]),null,keep)}}
+  for(const o of G.mk?G.mk.fills:[]){const f=o.m;if(!(typeof fUp==='function'&&fUp(f)&&f.trav==='block'&&(f.mat==='grass'||f.mat==='bed')))continue;
+    (o.polys||[]).forEach((pl0,pi)=>{const pl=o.inset?o.inset.poly:!o.R?blunt(pl0,0.9):pl0;if(!pl||pl.length<3)return;const q=simp(pl,0.02).map(p=>p.slice());if(q.length<3)return;
+      // (inside the kerb edging)
+      const c=centroid(q),inr=polyDist(c,q.concat([q[0]]));PLANT.island(P,q.map(p=>add(p,mul(unit(sub(c,p)),min(0.22,dist(c,p)*0.3)))),c,max(0,inr-0.22),'mk'+f.id+pi,null,keep)})}
+  PLANT.parks(G,P,keep);
+  return P;
+};
+// the islands of a car park: planting under each, and the trees it is big enough to hold (some reach over the bays)
+PLANT.parks=(G,P,keep)=>{
+  for(const id in G.parks||{})for(const i of G.parks[id].isl||[]){if(i.kind==='planter'||i.kind==='rain'||!i.poly||i.poly.length<4)continue;
+    const c=centroid(i.poly),ax=sub(mix(i.poly[2],i.poly[3],0.5),mix(i.poly[0],i.poly[1],0.5)),ay=sub(mix(i.poly[1],i.poly[2],0.5),mix(i.poly[0],i.poly[3],0.5)),long=vlen(ax)>=vlen(ay)?ax:ay,sm=min(vlen(ax),vlen(ay)),key='cp'+id+'/'+i.id,AREA=P.areas.length;
+    const B=PLANT.byWidth(sm-0.3);if(!B)continue;PLANT.fill(P,i.poly.map(q=>mix(q,c,0.08)),B.cfg==='bed'?'mixed':B.cfg,key,'island');if(P.areas.length===AREA)P.areas.push({kind:'island',cfg:'grass',poly:i.poly});
+    for(let j=0;j<i.trees;j++){const p=add(c,mul(long,(j+0.5)/i.trees-0.5)),t=PLANT.tree(key+'/'+j,p[0],p[1],'civic',min(sm/2+1.7,3.6),{lo:0.08,grp:'cp'+id});if(t){t.area=AREA;P.trees.push(t)}}}
+};
+// the polygon of an area (a strip's is made when it is asked for)
+PLANT.poly=a=>{if(a.poly)return a.poly;const l=[],r=[];for(let s=a.s0;;s=min(a.s1,s+1)){l.push(ptAt(a.R,s,a.dl(s)));r.push(ptAt(a.R,s,a.dr(s)));if(s>=a.s1)break}return a.poly=l.concat(r.reverse())};
+// a median (or a level strip between lanes): by the width at each place along it
+PLANT.median=(P,R,dl,dr,sa,sb,F,sk,exs,ext,tree,AREA,endJ)=>{
+  const w=s=>dr(s)-dl(s),SEG=18,cut=(iv,ex)=>{let o=iv;for(const e of ex){const n=[];for(const q of o){if(e[1]<=q[0]||e[0]>=q[1]){n.push(q);continue}if(e[0]>q[0])n.push([q[0],e[0]]);if(e[1]<q[1])n.push([e[1],q[1]])}o=n}return o};
+  // junction ends, noses and tapers are kept clear: 7 m back from a junction, 2 m from any other end
+  const ja=endJ[R.id+'a']&&sa<R.sA+1.5,jb=endJ[R.id+'b']&&sb>R.sB-1.5,a0=sa+(ja?7:2),b0=sb-(jb?7:2),ta=sa+(ja?11:3.5),tb=sb-(jb?11:3.5);if(b0-a0<2)return;
+  for(let g=floor((a0+F.c0)/SEG);g*SEG-F.c0<b0;g++){const gk=sk+'/'+g,S=x=>g*SEG-F.c0+x,u=q=>PLANT.u(gk,60+q);
+    // a planted run of 9 to 14 m, then a deliberate break
+    const x0=S(1.5+3*u(1)),x1=S(12.5+4*u(2));
+    for(const q of cut([[max(x0,a0),min(x1,b0)]],exs)){let r0=null,cur=null;
+      for(let s=q[0];;s=min(q[1],s+0.5)){const B=PLANT.byWidth(w(s)),cf=B?B.cfg:null,end=s>=q[1];
+        if(cf!==cur||end){if(cur&&r0!=null&&s-r0>=1.6)PLANT.run(P,R,dl,dr,r0,s,cur,gk+'/'+round(r0+F.c0),'median');cur=cf;r0=cf?s:null}if(end)break}}
+    for(const[i,x]of[[0,S(7+u(3)*1.5)],[1,S(15.6+u(4))]]){const B=PLANT.byWidth(w(x));if(!B||!B.tree||x<ta||x>tb||ext.some(e=>x>e[0]&&x<e[1])||u(5+i)>=B.tree*(i?0.5:0.75))continue;
+      {const q=((2*g+i)%4+4)%4;tree(gk+'/t'+i,x,(dl(x)+dr(x))/2,'street',min(B.dia/2,w(x)/2+1.2),{grp:sk,lo:q/4,hi:(q+1)/4},AREA)}}}
+};
+// an island (a polygon): by the width of the largest circle it holds
+PLANT.island=(P,poly,c,inr,key,cap,keep)=>{
+  const B=PLANT.byWidth(2*inr);if(!B)return;const AREA=P.areas.length;PLANT.fill(P,poly,B.cfg==='mixed'?'mixed':B.cfg,key,'island');
+  if(B.tree<0.6||P.areas.length===AREA)return;
+  const put=(k,x,y,cp,o)=>{const t=PLANT.tree(k,x,y,'park',cp,o);if(!t)return;for(const q of keep||[]){const d=hypot(q.p[0]-x,q.p[1]-y)-q.r;if(d<t.r){if(d<0.8)return;t.r=d;t.c=PLANT.cls(2*d);t.op=PLANT.OP[t.c]}}t.area=AREA;P.trees.push(t)};
+  put(key+'/t0',c[0],c[1],min(cap==null?inr+0.6:cap,B.dia/2),{lo:0.25,grp:key});
+  if(inr>4.4){const n=inr>6.5?3:2,a0=PLANT.u(key,71)*6.283;for(let i=0;i<n;i++){const a=a0+i*6.283/n,rr=inr*0.58;put(key+'/t'+(i+1),c[0]+cos(a)*rr,c[1]+sin(a)*rr,min(inr*0.42,2.6),{grp:key})}}
+};
+
+/* ---- private land: the fixed scenery of a place ----
+   The scenery is a drawing (the campaign's artwork, or the generated lots). Its ground is read back as a grid of half-metre cells:
+   lawn, paving, or something planting must stay off (buildings, drives, paths, car parks, fences, furniture). From that:
+   every tree of the drawing keeps its trunk and is regrown with a species and a size of its own; trees standing together get a
+   garden bed beneath them where the ground is free; shrubs run along building walls that face lawn, and round car parks. */
+PLANT.H=0.25;
+PLANT.flat=d=>{const o=[];let x=0,y=0,sx=0,sy=0,m;const re=/([MLHVQCZmlhvqcz])([^MLHVQCZmlhvqcz]*)/g;
+  while((m=re.exec(d))){const c=m[1],v=(m[2].match(/-?(?:\d+\.?\d*|\.\d+)/g)||[]).map(Number),rel=c>='a',C=c.toUpperCase(),st=C==='H'||C==='V'?1:C==='Q'?4:C==='C'?6:2;
+    if(C==='Z'){if(o.length)o[o.length-1].push([sx,sy]);x=sx;y=sy;continue}
+    for(let i=0;i+st<=v.length;i+=st){let nx,ny;if(C==='H'){nx=v[i]+(rel?x:0);ny=y}else if(C==='V'){nx=x;ny=v[i]+(rel?y:0)}else{nx=v[i+st-2]+(rel?x:0);ny=v[i+st-1]+(rel?y:0)}
+      if(C==='M'&&i===0){o.push([[nx,ny]]);sx=nx;sy=ny}else if(o.length){if(st>2){const cx=v[i]+(rel?x:0),cy=v[i+1]+(rel?y:0);o[o.length-1].push([(x+2*cx+nx)/4,(y+2*cy+ny)/4])}o[o.length-1].push([nx,ny])}x=nx;y=ny}}
+  return o};
+PLANT.site=base=>{
+  if(base._pl)return base._pl;const S=base._pl={trees:[],beds:[],shr:[],scn:base.scn||''},bb=base.bounds;if(!bb||!base.scn)return S;
+  const H=PLANT.H,x0=bb[0]-4,y0=bb[1]-4,W=ceil((bb[2]-bb[0]+8)/H),Hh=ceil((bb[3]-bb[1]+8)/H),g=new Uint8Array(W*Hh),LAWN=0,PAVE=1,OFF=2,BLD=3,DRV=4,blds=[],lots=[],fens=[];      // DRV: ground that is driven or played on (drives, car parks, courts)
+  const rect=(x,y,w,h,v,m)=>{m=m||0;const i0=max(0,floor((x-m-x0)/H)),i1=min(W-1,floor((x+w+m-x0)/H)),j0=max(0,floor((y-m-y0)/H)),j1=min(Hh-1,floor((y+h+m-y0)/H));for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)g[j*W+i]=v};
+  const at=(x,y)=>{const i=floor((x-x0)/H),j=floor((y-y0)/H);return i<0||j<0||i>=W||j>=Hh?OFF:g[j*W+i]};
+  const num=(a,k)=>{const m=new RegExp('\\b'+k+'="(-?[\\d.]+)"').exec(a);return m?+m[1]:0},str=(a,k)=>{const m=new RegExp('\\b'+k+'="([^"]*)"').exec(a);return m?m[1]:''};
+  // walk a drawing: every rectangle, circle and line that is not inside a moved group (roof fittings, parked things)
+  const scan=(svg,scn)=>{const st=[];let tr=0,sh=0;const re=/<(\/?)(\w+)\b([^>]*?)(\/?)>/g;let m;
+    while((m=re.exec(svg))){const tag=m[2],a=m[3];
+      if(tag==='g'){if(m[1]){const q=st.pop()||[0,0];tr-=q[0];sh-=q[1]}else if(!m[4]){const q=[/transform=/.test(a)?1:0,scn&&/opacity=/.test(a)&&/fill="#(293F39|1F351E)"/i.test(a)?1:0];
+          if(scn&&q[0]&&!tr&&!sh){const t=/translate\((-?[\d.]+) (-?[\d.]+)\)/.exec(a);if(t&&at(+t[1],+t[2])<=PAVE)rect(+t[1]-1.2,+t[2]-1.2,2.4,2.4,OFF)}      // something standing on open ground (a bench, a parked car)
+          st.push(q);tr+=q[0];sh+=q[1]}continue}
+      if(tr||sh||m[1])continue;const fill=str(a,'fill');
+      if(tag==='rect'){const x=num(a,'x'),y=num(a,'y'),w=num(a,'width'),h=num(a,'height');if(/transform=/.test(a))continue;
+        if(scn){if(str(a,'opacity')&&min(w,h)>2&&/#(293F39|1F351E)/i.test(fill))continue;const b=min(w,h)>=2.5;rect(x,y,w,h,b?BLD:OFF,b?0.25:0.3);if(b)blds.push([x,y,w,h])}
+        else if(/url\(#(lawn|field|turf)\)/.test(fill)||fill==='#C1CD9F'||fill==='#ACBF8F')rect(x,y,w,h,LAWN);
+        else if(/url\(#(plaza|slab|clay|sand)\)/.test(fill))rect(x,y,w,h,min(w,h)>=3.5?PAVE:OFF,min(w,h)>=3.5?0:0.2);
+        else{rect(x,y,w,h,min(w,h)>=2.4?DRV:OFF,0.3);if((/url\(#aggregate\)/.test(fill)||fill==='#8C9590')&&min(w,h)>=9)lots.push([x,y,w,h])}}
+      else if(tag==='circle'||tag==='ellipse'){const r=tag==='circle'?num(a,'r'):max(num(a,'rx'),num(a,'ry')),cx=num(a,'cx'),cy=num(a,'cy');if(fill!=='none'&&!/class="d1"/.test(a))rect(cx-r,cy-r,2*r,2*r,OFF,0.5)}
+      else if(tag==='path'){const sw=str(a,'stroke-width'),stk=str(a,'stroke');if(!stk||stk==='none'||(!scn&&(+sw||0)<0.5))continue;const hw=(+sw||0.2)/2+(scn?0.12:0.35);      // (on the ground only a path wide enough to walk on counts: joints and edgings are thinner)
+        for(const pl of PLANT.flat(str(a,'d')))for(let i=0;i<pl.length-1;i++){const p=pl[i],q=pl[i+1],L=hypot(q[0]-p[0],q[1]-p[1]),n=max(1,ceil(L/0.2));if(scn&&L>=4&&(abs(p[0]-q[0])<0.01||abs(p[1]-q[1])<0.01))fens.push([min(p[0],q[0]),min(p[1],q[1]),abs(q[0]-p[0]),abs(q[1]-p[1])]);for(let k=0;k<=n;k++)rect(p[0]+(q[0]-p[0])*k/n-hw,p[1]+(q[1]-p[1])*k/n-hw,2*hw,2*hw,OFF)}}}};
+  scan(base.ground||'',0);
+  // the trees of the drawing: each use of a canopy and the shadow drawn for it are taken out and grown again
+  let scn=S.scn;const tr=(base.trees0||[]).map(t=>({x:t[0],y:t[1],r:t[2],k:t[3],ctx:t[4],u:t[5],lo:t[6]}));
+  scn=scn.replace(/<use href="#tree(\d)" transform="translate\((-?[\d.]+) (-?[\d.]+)\) scale\(([\d.]+)\)"\/>/g,(m,k,x,y,sc)=>{tr.push({x:+x,y:+y,r:+sc*40,k:+k});return''});
+  if(tr.length)scn=scn.replace(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="([\d.]+)"\/>/g,(m,x,y,r)=>tr.some(t=>abs(+x-t.x-0.2*t.r)<0.12&&abs(+y-t.y-0.3*t.r)<0.12&&abs(+r-t.r*0.975)<0.2)?'':m);
+  S.scn=scn;scan(scn,1);S.grid={g,W,Hh,x0,y0};
+  const res0=base.res0||[],inRes=p=>scnIn(p,res0),okCell=(x,y)=>at(x,y)<=PAVE,room=(x,y)=>{let d=5;const ci=floor((x-x0)/H),cj=floor((y-y0)/H);      // how far a canopy may spread here: a little over a roof, a little further over a drive or a car park
+    for(let j=max(0,cj-20);j<=min(Hh-1,cj+20);j++)for(let i=max(0,ci-20);i<=min(W-1,ci+20);i++){const v=g[j*W+i];if(v===BLD||v===DRV)d=min(d,max(0,hypot(i-ci,j-cj)*H-0.35)+(v===BLD?0.9:2.4))}return d};
+  const freeRect=(a,b,c,d)=>{for(let y=b;;y=min(d,y+H*0.5)){for(let x=a;;x=min(c,x+H*0.5)){if(!okCell(x,y))return false;if(x>=c)break}if(y>=d)break}return!inRes([a,b])&&!inRes([c,b])&&!inRes([c,d])&&!inRes([a,d])&&!inRes([(a+c)/2,(b+d)/2])&&!inRes([(a+c)/2,b])&&!inRes([(a+c)/2,d])};
+  const round4=(a,b,c,d,r)=>{const o=[];r=min(r,(c-a)/2,(d-b)/2);for(const[cx,cy,a0]of[[c-r,b+r,-90],[c-r,d-r,0],[a+r,d-r,90],[a+r,b+r,180]])for(let k=0;k<=3;k++){const t=(a0+k*30)*PI/180;o.push([cx+r*cos(t),cy+r*sin(t)])}return o};
+  // trees: where the ground is lawn they are garden and park trees, in paving the trees of a forecourt
+  for(const t of tr){const key='s'+round(t.x*4)+','+round(t.y*4),st4=((round(t.x/3)+round(t.y/3))%4+4)%4,      // (neighbours draw their size from different quarters of the spread)
+      gr=at(t.x,t.y),ctx=t.ctx||(gr===LAWN?(lots.length||blds.some(b=>b[2]*b[3]>300)?'civic':'garden'):'civic');
+    const q=PLANT.tree(key,t.x,t.y,ctx,min(room(t.x,t.y),gr===LAWN?5:3.6),t.lo?{sp:t.k,lo:t.lo}:{sp:t.k,lo:st4/4+0.01,hi:(st4+1)/4});if(!q)continue;q.h0=inRes([t.x,t.y])?1:0;q.gr=gr;q.u=t.u;S.trees.push(q)}
+  // beds under trees that stand together: rows first (up to three trees to a bed, then a gap), then a single tree now and again
+  const used=new Set(),bed=(a,b,c,d,cfg,key,ts)=>{for(const f of[1,0.7,0.45]){const mx=(c-a)/2,my=(d-b)/2,ex=min(mx,1.6)*(1-f),ey=min(my,1.6)*(1-f),A=a+ex,B=b+ey,C=c-ex,D2=d-ey;
+      if(C-A<1.6||D2-B<1.6)break;if(freeRect(A,B,C,D2)){S.beds.push({poly:round4(A,B,C,D2,0.7),cfg,key,box:[A,B,C,D2]});for(const i of ts)used.add(i);return true}}return false};
+  const T=S.trees;T.forEach((t,i)=>{if(used.has(i)||t.h0)return;const row=[i];
+    for(const horiz of[1,0]){if(row.length>1)break;let last=t;for(let n=0;n<2;n++){let bj=-1,bd=8.6;T.forEach((q,j)=>{if(used.has(j)||row.indexOf(j)>=0||q.h0||q.gr!==t.gr)return;const dx=q.x-last.x,dy=q.y-last.y,al=horiz?dx:dy,ac=horiz?dy:dx;if(al>0.5&&al<bd&&abs(ac)<1.3){bd=al;bj=j}});
+        if(bj<0)break;row.push(bj);last=T[bj];if(row.length===2&&PLANT.u(t.id,81)<0.45)break}}
+    const xs=row.map(j=>T[j].x),ys=row.map(j=>T[j].y),u=PLANT.u(t.id,82),mx=1.2+0.9*u,my=1+0.5*PLANT.u(t.id,83),wide=max.apply(null,xs)-min.apply(null,xs)>=max.apply(null,ys)-min.apply(null,ys);
+    if(row.length>1){if(PLANT.u(t.id,84)<0.88)bed(min.apply(null,xs)-(wide?mx:my),min.apply(null,ys)-(wide?my:mx),max.apply(null,xs)+(wide?mx:my),max.apply(null,ys)+(wide?my:mx),t.gr===PAVE?'bed':'mixed',t.id,row);else row.forEach(j=>used.add(j))}
+    else if(PLANT.u(t.id,85)<(t.gr===PAVE?0.7:0.4))bed(t.x-1.3-u,t.y-1.1-0.4*u,t.x+1.3+u*0.6,t.y+1.1+0.4*u,t.gr===PAVE?'bed':'mixed',t.id,row)});
+  // shrubs along the walls of buildings that face lawn, and in the lawn round a car park: runs of 3 to 7 m with breaks, about half the length
+  const edgeRuns=(rc_,key,wmax,dens)=>{const[x,y,w,h]=rc_;
+    for(const[horiz,fix,a,b,sg]of[[1,y,x,x+w,-1],[1,y+h,x,x+w,1],[0,x,y,y+h,-1],[0,x+w,y,y+h,1]]){
+      // the band of lawn lying against this side: where it starts and how deep it is, at a place along the side
+      const band=q=>{let st=-1,d=0;for(let o=H/2;o<3.3;o+=H){const v=horiz?at(q,fix+sg*o):at(fix+sg*o,q);if(v===LAWN){if(st<0)st=o;else d+=H}else if(st>=0||o>1)break}return st<0?null:[st,d]};
+      for(let q=a+0.6,n=0;q<b-2.4;n++){const k=key+'/'+horiz+sg+'/'+n,len=3+4*PLANT.u(k,1),e=min(b-0.6,q+len);let ok=PLANT.u(k,2)<dens&&e-q>=2.2,off=0,dep=9;
+        for(let z=q;ok;z=min(e,z+H)){const bd=band(z);if(!bd)ok=false;else{off=max(off,bd[0]);dep=min(dep,bd[0]+bd[1])}if(z>=e)break}
+        const wd=min(wmax,dep-off-0.06);if(wd<0.62)ok=false;off+=0.03;
+        const A=horiz?q:sg<0?fix-off-wd:fix+off,B=horiz?(sg<0?fix-off-wd:fix+off):q,C=horiz?e:A+wd,D2=horiz?B+wd:e;
+        if(ok&&!inRes([A,B])&&!inRes([C,D2])&&!inRes([(A+C)/2,(B+D2)/2])&&!S.beds.some(bd=>A<bd.box[2]+0.3&&C>bd.box[0]-0.3&&B<bd.box[3]+0.3&&D2>bd.box[1]-0.3))S.beds.push({poly:round4(A,B,C,D2,0.4),cfg:'sh',key:k,box:[A,B,C,D2],thin:1});
+        q=e+1.4+2.6*PLANT.u(k,3)}}};
+  blds.forEach((b,i)=>{if(max(b[2],b[3])>=6)edgeRuns(b,'bl'+i,1,0.55)});
+  lots.forEach((b,i)=>edgeRuns(b,'lot'+i,1.5,0.8));
+  fens.forEach((b,i)=>edgeRuns(b,'fn'+i,0.9,0.3));                      // and here and there along a fence
+  return S;
+};
+// the scenery's planting as it stands now: what a new road or car park has taken is gone, the rest is where it always was
+PLANT.scene=G=>{
+  const base=G.base,P=PLANT.set();if(!base||!base.scn)return P;const S=PLANT.site(base),vx=p=>[SIDE.vx(p[0]),p[1]];
+  const moved=G.resSig!==base.resSig,cps=(G.D.parks||[]).map(cp=>cp.site),gone=(p,h0)=>{const q=vx(p);return cps.some(s=>inPoly(q,s))||(moved&&!h0&&scnIn(q,G.res||[]))};
+  for(const t of S.trees)if(t.u!=null?!(G.hid&&G.hid.has(t.u)):!gone([t.x,t.y],t.h0))P.trees.push(t);
+  for(const b of S.beds){const[a,c,d,e]=b.box;if([[a,c],[d,c],[d,e],[a,e],[(a+d)/2,(c+e)/2],[(a+d)/2,c],[(a+d)/2,e]].some(p=>gone(p,0)))continue;PLANT.fill(P,b.poly,b.cfg,b.key,'private',min(d-a,e-c))}
+  return P;
+};
+
+/* ---- drawing ---- */
+// low planting (beds and shrubs, clipped to their areas), canopy shadows, canopies. own: inside artwork that is flipped back
+PLANT.svg=(P,own)=>{
+  const id='plc'+(own?'s':'r');let low='',sh='',cr='',cl='';
+  for(const a of P.areas)if(a.cfg!=='grass'&&a.poly)cl+='<path d="'+pth(a.poly,1)+'"/>';
+  const under=(L,op,sw)=>L.length?'<g opacity="'+op+'" fill="'+PLANT.BED+'" stroke="'+PLANT.BED+'" stroke-width="'+sw+'" stroke-linejoin="round">'+L.map(b=>'<path d="'+pth(b,1)+'"/>').join('')+'</g>':'';
+  low+=under(P.soft,'.5','.56')+under(P.beds,'.88','.3');
+  let tl='';for(const t of P.tiles)tl+='<use href="#'+t.t+'" transform="translate('+f2(t.x)+' '+f2(t.y)+') rotate('+t.a+')'+(t.s!==1?' scale('+t.s+')':'')+'"/>';
+  if(tl)low+='<clipPath id="'+id+'">'+cl+'</clipPath><g class="pl-low" clip-path="url(#'+id+')">'+tl+'</g>';
+  const flip=SIDE.right&&!own;
+  for(const t of P.trees.slice().sort((a,b)=>a.r-b.r||a.y-b.y)){{const r=n3(t.r*0.975),cx=t.x+(own?1:SIDE.sx())*t.r*0.2;sh+='M'+n3(cx-t.r*0.975)+' '+n3(t.y+t.r*0.3)+'a'+r+' '+r+' 0 1 0 '+n3(2*t.r*0.975)+' 0a'+r+' '+r+' 0 1 0 '+n3(-2*t.r*0.975)+' 0z'}
+    cr+='<use href="#tree'+t.sp+'" class="pl-c" opacity="'+t.op+'" transform="translate('+n3(t.x)+' '+n3(t.y)+')'+(t.rot?' rotate('+t.rot+')':'')+' scale('+(flip?'-':'')+(t.r/40).toFixed(4)+(flip?' '+(t.r/40).toFixed(4):'')+')"/>'}
+  return{low,shade:sh?'<path class="pl-sh" fill="'+ART.shade+'" fill-opacity=".17" d="'+sh+'"/>':'',      // all the shadows are one shape: where two overlap the ground is no darker
+    crowns:cr,list:P.trees.slice().sort((a,b)=>a.r-b.r||a.y-b.y)};
+};
+// The canopy layer of the whole map: street trees, the scenery's trees, car park trees. Each canopy is one element whose opacity
+// is its maturity's; PLANT.focus lowers it over whatever is being edited.
+PLANT.live=[];PLANT.zq=10.5;
+PLANT.draw=(G,extra)=>{
+  const P=G.plant=PLANT.road(G),S=G.plantScn=PLANT.scene(G);if(extra)for(const t of extra)P.trees.push(t);
+  const a=PLANT.svg(P),b=PLANT.svg(S,1),el=$('L-canopy');
+  if(el){el.innerHTML='<g class="pl-road">'+a.crowns+'</g>'+SIDE.art('<g class="pl-scn">'+b.crowns+'</g>');
+    const A_=el.querySelectorAll('.pl-road>.pl-c'),B_=el.querySelectorAll('.pl-scn .pl-c'),was=new Set(PLANT.live.filter(t=>t.on).map(t=>round(t.x*10)+','+round(t.y*10)));PLANT.live=[];
+    a.list.forEach((t,i)=>PLANT.live.push({x:t.x,y:t.y,r:t.r,op:t.op,el:A_[i],on:0}));b.list.forEach((t,i)=>PLANT.live.push({x:SIDE.vx(t.x),y:t.y,r:t.r,op:t.op,el:B_[i],on:0}));PLANT.fsig=null;
+    // a canopy that was faded stays faded through a redraw (no flicker while a handle is dragged); PLANT.focus then eases whatever changes
+    for(const t of PLANT.live)if(t.el&&was.has(round(t.x*10)+','+round(t.y*10))){t.on=1;t.el.style.opacity=PLANT.FADE}}
+  return{low:a.low,shade:a.shade,scnLow:SIDE.art(b.low),scnShade:SIDE.art(b.shade)};
+};
+// Level of detail for the shrubs and the tree shadows: at ordinary zoom all the low planting of the map is one picture, made once from the pieces and
+// made again only when the planting itself changes (never per frame). Until it exists, and close up, the pieces are drawn.
+PLANT.bake=low=>{
+  const el=$('L-plant');PLANT.want=low;clearTimeout(PLANT.bt);if(!el)return;el.classList.remove('baked');if(!low||typeof Image==='undefined')return;
+  // (the picture serves up to 1.6 times its own scale; closer than that the pieces are drawn)
+  const show=()=>{el.insertAdjacentHTML('afterbegin',PLANT.pic.img);el.classList.add('baked');PLANT.zq=PLANT.pic.q*1.6;if(A.view)$('map').classList.toggle('zq',A.view.k<PLANT.zq)};
+  if(PLANT.pic&&PLANT.pic.key===low)return show();
+  PLANT.bt=setTimeout(()=>{
+    if(!CANOPY.ready){if(PLANT.want===low)PLANT.bake(low);return}
+    const G=A.G;if(!G||!G.plant)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const pts=[];
+    for(const a of G.plant.areas)if(a.poly&&a.cfg!=='grass')for(const p of a.poly){x0=min(x0,p[0]);x1=max(x1,p[0]);y0=min(y0,p[1]);y1=max(y1,p[1])}
+    for(const a of G.plantScn.areas)if(a.poly)for(const p of a.poly){const x=SIDE.vx(p[0]);x0=min(x0,x);x1=max(x1,x);y0=min(y0,p[1]);y1=max(y1,p[1])}
+    for(const t of PLANT.live){x0=min(x0,t.x-1.3*t.r);x1=max(x1,t.x+1.3*t.r);y0=min(y0,t.y-t.r);y1=max(y1,t.y+1.3*t.r)}
+    if(x1<x0)return;x0=floor(x0-2);y0=floor(y0-2);x1=ceil(x1+2);y1=ceil(y1+2);const q=max(5,min(10,1250/max(x1-x0,1.4*(y1-y0))))      /* about one picture point per screen point when the whole place is in view */,W=round((x1-x0)*q),H=round((y1-y0)*q);
+    for(const t of G.plant.tiles.slice(0,6))pts.push([t.x,t.y]);for(const t of G.plantScn.tiles.slice(0,6))pts.push([SIDE.vx(t.x),t.y]);
+    let defs='';for(const c of CANOPY.list)if(!/^tree/.test(c.id)&&low.indexOf('#'+c.id+'"')>=0)defs+='<g id="'+c.id+'">'+CANOPY.pic[c.id]+'</g>';
+    const im=new Image();im.onload=()=>{try{
+      const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.drawImage(im,0,0,W,H);
+      // (a browser that leaves the pieces out of the picture keeps drawing the pieces themselves)
+      for(const p of pts)if(!g.getImageData(round((p[0]-x0)*q),round((p[1]-y0)*q),1,1).data[3])return;
+      c.toBlob(b=>{if(!b)return;if(PLANT.pic&&PLANT.pic.url)URL.revokeObjectURL(PLANT.pic.url);const url=URL.createObjectURL(b);
+        PLANT.pic={key:low,url,q,img:'<image class="pl-pic" x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" href="'+url+'"/>'};if(PLANT.want===low&&!el.classList.contains('baked'))show()})}catch(err){}};
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+x0+' '+y0+' '+(x1-x0)+' '+(y1-y0)+'" width="'+W+'" height="'+H+'"><defs>'+defs+'</defs>'+low+'</svg>');
+  },PLANT.pic?260:30)};
+// What is being edited, as shapes on the map: the selection of the open tool and, during a drag, the place under the finger.
+PLANT.target=()=>{
+  const o=[],G=A.G,s=A.sel;if(!G||A.mode==='view')return o;const road=id=>{const R=G.roads[id];if(R&&R.P)o.push({poly:simp(R.P[0]).concat(simp(R.P[R.D.length-1]).reverse())})};
+  if(typeof IN!=='undefined'&&(IN.drag||IN.rt)&&IN.last){o.push({p:toWorld(IN.last[0],IN.last[1]).map(f2),r:2.5});if(IN.drag&&IN.drag.h&&IN.drag.h.p)o.push({p:IN.drag.h.p.map(f2),r:2})}      // a handle being dragged, a road being drawn
+  if(!s)return o;
+  if(s.t==='junc'){const JN=G.jl.find(j=>j.id===s.j);if(JN){if(JN.poly&&JN.poly.length>2)o.push({poly:JN.poly});else o.push({p:JN.p,r:8});for(const C of JN.corners||[])if(C&&C.kerb&&C.kerb.length>1)o.push({poly:C.kerb.concat([JN.p])})}}
+  else if(s.t==='obj'){const ob=(A.D.objs||[]).find(q=>q.id===s.id);if(ob)o.push({p:[ob.x,ob.y],r:1.2})}
+  else if(s.road&&G.roads[s.road]){const R=G.roads[s.road];
+    if(s.s!=null&&s.t!=='road'){const j=jNear(R,clamp(s.s,R.sA,R.sB)),k=s.strip?R.m.strips.findIndex(q=>q.id===s.strip):-1;if(k>=0)o.push({poly:stripPoly(R,k,max(0,j-14),min(R.n-1,j+14))});else o.push({p:R.P[max(0,min(R.D.length-1,s.edge!=null?edgeIx(R.m,s.edge):0))][j],r:6})}
+    else if(s.strip){const k=R.m.strips.findIndex(q=>q.id===s.strip);if(k>=0)o.push({poly:stripPoly(R,k)})}
+    else road(s.road)}
+  else if(s.key&&s.pts)o.push({line:s.pts});
+  else if(s.pts&&s.pts.length>1)o.push({line:s.pts});
+  return o;
+};
+PLANT.focus=()=>{
+  if(!PLANT.live.length||typeof A==='undefined')return;const T=PLANT.target(),sig=JSON.stringify(T);if(sig===PLANT.fsig)return;PLANT.fsig=sig;
+  for(const t of PLANT.live){let on=0;const p=[t.x,t.y];
+    for(const q of T){if(q.p?hypot(q.p[0]-t.x,q.p[1]-t.y)<t.r+q.r:q.poly?(inPoly(p,q.poly)||polyDist(p,q.poly.concat([q.poly[0]]))<t.r):polyDist(p,q.line)<t.r+0.5){on=1;break}}
+    if(on!==t.on&&t.el){t.on=on;t.el.style.opacity=on?PLANT.FADE:''}}
+};
 /* ---------- Junction: SVG rendering ----------
    Render order: ground and footprints, road surfaces, paint, raised regions, vehicles, trees and furniture, guides and handles. */
 const $=id=>document.getElementById(id);
@@ -5858,9 +6284,9 @@ function matCss(){
 
 /* ---------- small procedural sprites ---------- */
 const OBJSVG={
-  // a placed tree keeps one of the six canopies for life: it is chosen from the object's own id
-  tree:o=>{const r=2.3,h=o&&o.id?hash(String(o.id)):0,k=treeKind(h%3,h>>>4);return'<circle cx="'+n3(r*0.2)+'" cy="'+n3(r*0.3)+'" r="'+n3(r*0.975)+'" fill="'+ART.shade+'" opacity=".17"/>'+treeUse(0,0,r,k,1)},
-  shrub:o=>'<circle cx=".16" cy=".24" r=".78" fill="'+ART.shade+'" opacity=".17"/>'+treeUse(0,0,0.8,1,1),
+  // a placed tree keeps one of the six canopies for life: it is chosen from the object's own id. Its canopy is as see-through as its size makes it.
+  tree:o=>{const r=2.3,id=o&&o.id?String(o.id):'',sp=id?PLANT.pick(PLANT.W.street,PLANT.u(id,3)):0;return'<circle cx="'+n3(r*0.2)+'" cy="'+n3(r*0.3)+'" r="'+n3(r*0.975)+'" fill="'+ART.shade+'" opacity=".17"/>'+treeUse(0,0,r,sp,1,PLANT.OP[PLANT.cls(2*r*(o&&o.sc||1))])},
+  shrub:o=>'<use href="#bd'+(o&&o.id?hash(String(o.id))%PLANT.TILE.bd.n:0)+'" transform="scale(.62)"/>',      // a clump of the shrub planting
   bench:o=>'<g transform="scale(.043)"><rect x="-19" y="-4" width="42" height="15" rx="2" fill="'+ART.shade+'" opacity=".21"/>'+benchArt+'</g>',
   bollard:o=>'<circle cx=".08" cy=".12" r=".2" fill="'+ART.shade+'" opacity=".22"/><circle r=".2" fill="'+ART.glass+'"/><circle r=".1" fill="'+ART.paint+'"/>',
   planterbox:o=>'<rect x="-.77" y="-.33" width="1.7" height=".9" rx=".12" fill="'+ART.shade+'" opacity=".19"/><rect x="-.85" y="-.45" width="1.7" height=".9" rx=".12" fill="'+ART.paint+'"/><rect x="-.73" y="-.33" width="1.46" height=".66" rx=".3" fill="'+ART.hedge[0]+'"/><rect x="-.73" y="-.33" width="1.42" height=".5" rx=".25" fill="'+ART.hedge[1]+'"/>',
@@ -5896,7 +6322,7 @@ function offsetLine(pts,o){
 function renderGround(){
   const b=A.base;let s=SIDE.art(b.ground);
   for(const rl of b.rail){const d=pth(rl.pts);s+='<path d="'+d+'" stroke="#D8D6CB" stroke-width="7" fill="none"/><path d="'+d+'" stroke="#BDB9AB" stroke-width="3.6" fill="none" stroke-dasharray=".5 .9" class="d2"/>'}
-  $('L-ground').innerHTML=s;$('L-scn').innerHTML=SIDE.art(b.scn);A.scnSig=null;if(A.G)scnApply(A.G);
+  $('L-ground').innerHTML=s;$('L-scn').innerHTML=SIDE.art(PLANT.site(b).scn);A.scnSig=null;if(A.G)scnApply(A.G);
 }
 // the scenery follows the roads: units the reserve has taken are hidden, fences are stopped at it
 function scnApply(G){
@@ -5916,8 +6342,12 @@ function scnApply(G){
 }
 
 /* ---------- roads, paint, raised regions ---------- */
+// Each layer of the street is written only when what it shows has changed: an edit that leaves the paint, the furniture or the
+// signals as they were does not make the browser read and lay them out again.
+const LAYER={};
+function setLayer(id,h){if(LAYER[id]===h)return false;LAYER[id]=h;$(id).innerHTML=h;return true}
 function renderStatic(){
-  const G=A.G,D=A.D;let ve='',xe='',rd='',pt='',rs='',top='',pk='',ks='',kb='',jd='',xo='',xd='',mk='',fj='',tsh='',tcr='';const sf={},surf=(cls,poly)=>{if(poly.length>2)sf[cls]=(sf[cls]||'')+pth(polyArea(poly)<0?poly.slice().reverse():poly,1)};
+  const G=A.G,D=A.D;let ve='',xe='',rd='',pt='',rs='',top='',pk='',ks='',kb='',jd='',xo='',xd='',mk='',fj='';const sf={},surf=(cls,poly)=>{if(poly.length>2)sf[cls]=(sf[cls]||'')+pth(polyArea(poly)<0?poly.slice().reverse():poly,1)};
   const path=(d,cls,x)=>'<path d="'+d+'" class="'+cls+'"'+(x||'')+'/>';
   // Edge shade. A kerb line and the same line moved along the light enclose the strip of road its shadow covers; whatever falls
   // outside the carriageway (mk, the road mask) is clipped away, so only edges that face away from the light are shaded.
@@ -5958,11 +6388,6 @@ function renderStatic(){
         pt+='<path d="'+jr+'" stroke="#875C4E" stroke-width=".036" opacity=".54" fill="none" class="d3"/>'}
       rs+=path(c,'r-shadow',' transform="translate(.4 .5)"')+path(c,'r-kerb')+path(c,'f-grass');
       if(JN.nl===2)pt+='<circle cx="'+JN.p[0]+'" cy="'+JN.p[1]+'" r="'+f2(JN.ri+JN.rw/2)+'" fill="none" stroke="'+ART.paint+'" stroke-width=".18" stroke-dasharray="1.2 1.6"/>';
-      // low planting round the central tree, leaving a clear border of grass inside the rim
-      if(JN.ri>4){const r1=min(JN.ri-1.5,4.3),PC=['#78905E','#B0C385','#536E4F','#A6B671','#93A769'];let h=(round(JN.p[0]*7)*73856093^round(JN.p[1]*7)*19349663)>>>0,pl='';const rnd=()=>{h=(h*1664525+1013904223)>>>0;return h/4294967296};
-        for(let q=0;q<170;q++){const a=rnd()*2*PI,rr=1.2+(r1-1.2)*Math.pow(rnd(),0.7);pl+='<circle cx="'+f2(JN.p[0]+cos(a)*rr)+'" cy="'+f2(JN.p[1]+sin(a)*rr)+'" r="'+f2(0.09+rnd()*0.14)+'" fill="'+PC[q%5]+'" opacity=".93"/>'}
-        rs+='<g class="d2">'+pl+'</g>'}
-      if(JN.ri>4)rs+=at(JN.p,0,OBJSVG.tree());else if(JN.ri>2.5)rs+=at(JN.p,0,OBJSVG.shrub());
       for(const sp of JN.split){const q=pth(sp,1);rs+=path(q,'r-kerb')+path(q,'f-concrete')}
     }
   }
@@ -6006,16 +6431,6 @@ function renderStatic(){
       }
     }
     for(const c of R.caps)if(USE[r.strips[c.k].use].lvl)kb+=path(pth([R.P[c.k][c.j],R.P[c.k+1][c.j]]),'l-kerb');
-    // Street trees (drawn only): about one every 24 m wherever a grassed nature strip is at least 1.2 m wide, clear of driveways,
-    // crossings, junction corners and anything the player has placed. They follow the strip as it is edited and go when it narrows.
-    r.strips.forEach((st,k)=>{if(st.use!=='verge'||(st.fin&&st.fin!=='grass'))return;const side=(R.D[k][n>>1]+R.D[k+1][n>>1])/2<0?-1:1;
-      // (along a chain of roads joined by transition nodes the trees keep one spacing, as on one road)
-      const x0=R.chA+7+(side<0?0:12)-R.ch;
-      for(let i=ceil(((R.tra?R.sA-4:R.sA+7+(side<0?0:12))-x0)/24-1e-9);;i++){const q=x0+24*i;if(R.trb?q>R.sB+4:q>=R.sB-7)break;const h=hash(R.chP+'/'+side+'/'+round(q+R.ch-R.chA)),s=q+(h%9-4);if((R.tra?s<R.sA:s<R.sA+6)||(R.trb?s>=R.sB:s>R.sB-6)||(st.ext&&(s<st.ext[0]+1||s>st.ext[1]-1)))continue;
-        const dAt=(e,q)=>{const j=jNear(R,clamp(q,0,R.L));return R.D[e][j]},a=dAt(k,s),b=dAt(k+1,s),w=min(b-a,dAt(k+1,s-1.6)-dAt(k,s-1.6),dAt(k+1,s+1.6)-dAt(k,s+1.6));if(w<1.2||(A.base.prot||[]).some(p=>p.road===R.id&&p.side===side&&abs(p.s-s)<(p.t==='tree'?5:3.6))||xr.some(x=>s>x[0]-3.4&&s<x[1]+3.4))continue;
-        if((A.G.open||[]).some(o=>o.cp&&o.road===R.id&&o.side===side&&s>o.s0-1.9&&s<o.s1+1.9))continue;      // nor in the opening of a car park entrance (canopy and all)
-        const c=ptAt(R,s,(a+b)/2),rr=min(1.58,w/2+0.42);if(D.objs.some(o=>hypot(o.x-c[0],o.y-c[1])<rr+OBJ[o.t].r+0.4))continue;
-        tsh+=treeShade(c[0],c[1],rr);tcr+=treeUse(c[0],c[1],rr,treeKind(h%3,h>>>4))}});
     // property access: the crossover is paved through the nature strip and the kerb drops across it
     for(const p of A.base.prot||[]){if(p.road!==R.id||p.t==='tree')continue;const kb=kerbs(R,p.s);if(!kb)continue;
       const hw=p.t==='drive'?1.45:p.t==='emerg'?3:2.2,j=jNear(R,p.s),dk=p.side<0?kb.dl:kb.dr,ks=p.side<0?kb.a:kb.b-1;let dv=dk;
@@ -6143,47 +6558,55 @@ function renderStatic(){
   {let sp='';for(const JN of G.jl)for(const Cn of JN.corners)if(Cn.line0&&Cn.line0.length>2&&Cn.prop&&((JN.free&&Cn.take)||Cn.splay>SPLAY+0.01))sp+=pth(Cn.prop.concat(Cn.line0.slice().reverse()),1);      // (the ground between the property corner as drawn in the scenery and the property line as resolved)
     $('map').classList.toggle('splay',!!sp);xd+='<clipPath id="cp-splay"><path clip-rule="evenodd" d="M-2000 -2000H2000V2000H-2000Z'+sp+'"/></clipPath>'}
   scnApply(G);
-  $('L-road').innerHTML=rd+sd+(ve?'<path d="'+ve+'" class="a-shade" style="fill:none;stroke:#293F39;stroke-width:.2" opacity=".21" transform="translate(.046 .083)"/><path d="'+ve+'" class="l-edge"/>':'')+(fj?'<path d="'+fj+'" class="l-fj d3"/>':'')+xo+(xe?'<path d="'+xe+'" class="l-edge"/>':'')+jd+'<clipPath id="cp-road">'+mk+'</clipPath><g clip-path="url(#cp-road)" opacity=".35">'+ks+'</g>'+kb+xd;const cpr=CPD.raised(G);$('L-paint').innerHTML=pt+KD.paint(G)+KD.marks(G)+CPD.paint(G)+'<g class="parked">'+pk+'</g>';$('L-raised').innerHTML=rs+KD.raised(G)+cpr.flat+'<g fill="'+ART.shade+'" opacity=".17">'+tsh+'</g>'+tcr;$('L-obj').innerHTML=ob+KD.objs(G)+CPD.objs(G)+'<g fill="'+ART.shade+'" opacity=".17">'+cpr.shade+'</g>'+cpr.trees;$('L-top').innerHTML=top;
-  $('L-rsv').innerHTML=RSV.on?RSV.svg(G):'';
+  setLayer('L-road',rd+sd+(ve?'<path d="'+ve+'" class="a-shade" style="fill:none;stroke:#293F39;stroke-width:.2" opacity=".21" transform="translate(.046 .083)"/><path d="'+ve+'" class="l-edge"/>':'')+(fj?'<path d="'+fj+'" class="l-fj d3"/>':'')+xo+(xe?'<path d="'+xe+'" class="l-edge"/>':'')+jd+'<clipPath id="cp-road">'+mk+'</clipPath><g clip-path="url(#cp-road)" opacity=".35">'+ks+'</g>'+kb+xd);setLayer('L-paint',pt+KD.paint(G)+KD.marks(G)+CPD.paint(G)+'<g class="parked">'+pk+'</g>');setLayer('L-raised',rs+KD.raised(G)+CPD.raised(G).flat);setLayer('L-obj',ob+KD.objs(G)+CPD.objs(G));
+  // planting (drawn only): shrubs and canopy shadows lie on the ground under everything that moves, canopies stand over it
+  {const pl=PLANT.draw(G),h=pl.scnLow+pl.low+pl.scnShade+pl.shade;if(setLayer('L-plant',h))PLANT.bake(h)}
+  if(setLayer('L-top',top))A.ledT={};
+  setLayer('L-rsv',RSV.on?RSV.svg(G):'');A.dynDirty=1;
   A.lamps.forEach((l,i)=>l.el=$('lamp'+(l.host==null?i:l.host)));A.xl=A.xlamps.map((x,i)=>({x,el:$('xl'+i)}));
 }
 
 /* ---------- moving things ---------- */
 const pool={veh:new Map(),vsh:new Map(),ped:new Map(),tr:[]};
 const G_limit=id=>{const d=(A.D.dets||[]).find(q=>q.id===id),r=d&&roadOf(A.D,d.road);return r?(r.speed||50)/3.6+0.9:0};
-function clearDyn(){A.ledT={};$('L-dyn').innerHTML='<g id="D-gate"></g><g id="D-vsh"></g><g id="D-ped"></g><g id="D-veh"></g><g id="D-train"></g><g id="D-flag"></g>';pool.veh.clear();pool.vsh.clear();pool.ped.clear();pool.ts=pool.gs=pool.fs=''}
+function clearDyn(){A.ledT={};$('L-dyn').innerHTML='<g id="D-gate"><g></g><g></g><g></g><g></g><g></g><g></g></g><g id="D-vsh"></g><g id="D-ped"></g><g id="D-veh"></g><g id="D-train"></g><g id="D-flag"></g>';pool.veh.clear();pool.vsh.clear();pool.ped.clear();pool.ts=pool.fs='';pool.gp=[];pool.gk=[];pool.ge=$('D-gate').children;pool.gv=$('D-veh');pool.gsh=$('D-vsh');pool.gpd=$('D-ped');A.dynDirty=1}
 function renderDyn(al){
   const sim=A.sim;if(!sim)return;
-  const gv=$('D-veh'),seen=new Set();
+  if(A.dynDirty){A.dynDirty=0;pool.gk=[]}                    // the roads were redrawn: what stands on them is placed afresh
+  const gv=pool.gv,fr=pool.fr=(pool.fr||0)+1;
   for(const v of sim.veh){
     let el=pool.veh.get(v.id);
     let sh=pool.vsh.get(v.id);
     if(!el){const NS='http://www.w3.org/2000/svg';el=document.createElementNS(NS,'g');sh=document.createElementNS(NS,'g');const L=v.len,W=v.w,h=W/2,dot=(x,y,c)=>'<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r=".19" class="'+c+'" style="display:none"/>',bk=y=>rc(-L,y,0.2,W*0.222,null,0.06,' class="bk" style="display:none"');
       // body from the shared artwork; then the four indicator lamps and two brake lamps the frame loop switches on and off
       el.innerHTML=vehBody(v.type,v.col)+(v.cls==='bike'?'':dot(-0.28,-h+0.16,'il')+dot(-L+0.28,-h+0.16,'il')+dot(-0.28,h-0.16,'ir')+dot(-L+0.28,h-0.16,'ir')+bk(-h+W*0.087)+bk(h-W*0.309));
-      sh.innerHTML=vehShade(v.type);$('D-vsh').appendChild(sh);pool.vsh.set(v.id,sh);gv.appendChild(el);pool.veh.set(v.id,el)}
+      sh.innerHTML=vehShade(v.type);pool.gsh.appendChild(sh);pool.vsh.set(v.id,sh);gv.appendChild(el);pool.veh.set(v.id,el)}
     if(v.cls!=='bike'){                                      // indicators for turns, lane changes and driveways; brake lights when slowing or stopped
       const nx=v.next,rem=v.seg.len-v.pos;let ind=sim.t<(v.lcu||0)?v.lci:v.prop?(v.prop.at&&v.prop.at.opp?1:-1):v.d.pp&&sim.t-v.ts<4?1:nx&&nx.kind==='conn'&&rem<34?(nx.turn==='L'||nx.turn==='X'?-1:nx.turn==='R'?1:0):v.seg.kind==='conn'?(v.seg.turn==='L'||v.seg.turn==='X'?-1:v.seg.turn==='R'?1:0):0;
       const st=(ind&&floor(sim.t*2.6)%2?ind:0)+(v.brk?10:0);
       if(el._s!==st){el._s=st;const c=el.children,n=c.length;for(let q=n-6;q<n;q++){const cl=c[q].getAttribute('class');c[q].style.display=(cl==='bk'?v.brk:cl==='il'?st%10===-1||st===9:st%10===1)?'':'none'}}
     }
     const b=v.q1||(v.q1=vehPose(v)),a=v.q0||b,t=al==null?1:al;let da=b[2]-a[2];if(da>PI)da-=2*PI;else if(da<-PI)da+=2*PI;
-    {const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,rot=') rotate('+f2((a[2]+da*t)*180/PI)+')';el.setAttribute('transform','translate('+f2(x)+' '+f2(y)+rot);
-      sh.setAttribute('transform','translate('+f2(x+SIDE.sx()*SH_CAR[0])+' '+f2(y+SH_CAR[1])+rot)}                // the footprint turns with the car, the light does not
-    seen.add(v.id);
+    {const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,r=(a[2]+da*t)*180/PI;
+      if(el._x!==x||el._y!==y||el._r!==r){el._x=x;el._y=y;el._r=r;const rot=') rotate('+f2(r)+')';el.setAttribute('transform','translate('+f2(x)+' '+f2(y)+rot);      // a standing vehicle is left as it is
+        sh.setAttribute('transform','translate('+f2(x+SIDE.sx()*SH_CAR[0])+' '+f2(y+SH_CAR[1])+rot)}}                // the footprint turns with the car, the light does not
+    el._f=fr;
   }
-  for(const[id,el]of pool.veh)if(!seen.has(id)){el.remove();pool.veh.delete(id);const s2=pool.vsh.get(id);if(s2){s2.remove();pool.vsh.delete(id)}}
-  const gp=$('D-ped');seen.clear();
+  if(pool.veh.size!==sim.veh.length)for(const[id,el]of pool.veh)if(el._f!==fr){el.remove();pool.veh.delete(id);const s2=pool.vsh.get(id);if(s2){s2.remove();pool.vsh.delete(id)}}
+  const gp=pool.gpd;
   for(const p of sim.ped){
     let el=pool.ped.get(p.id);
     if(!el){el=document.createElementNS('http://www.w3.org/2000/svg','g');el.innerHTML=personArt(ART.shirt[(p.id+p.col)%6]);el._h=null;gp.appendChild(el);pool.ped.set(p.id,el)}
     const lx=p.lx==null?p.xy[0]:p.lx,ly=p.ly==null?p.xy[1]:p.ly,dx=p.xy[0]-lx,dy=p.xy[1]-ly;if(dx*dx+dy*dy>0.0004){p.ha=atan2(dy,dx);p.lx=p.xy[0];p.ly=p.xy[1]}else if(p.lx==null){p.lx=p.xy[0];p.ly=p.xy[1]}
     {const ha=p.ha||0;if(el._h!==ha){el._h=ha;const c=cos(ha),s=sin(ha),q=el.firstChild;const lx=SIDE.sx()*SH_PED[0];q.setAttribute('cx',f2(lx*c+SH_PED[1]*s));q.setAttribute('cy',f2(SH_PED[1]*c-lx*s))}}      // the shadow stays down and right of the walker
-    el.setAttribute('transform','translate('+f2(p.xy[0])+' '+f2(p.xy[1])+') rotate('+f2((p.ha||0)*180/PI)+')');seen.add(p.id);
+    {const x=p.xy[0],y=p.xy[1],ha=p.ha||0;if(el._x!==x||el._y!==y||el._r!==ha){el._x=x;el._y=y;el._r=ha;el.setAttribute('transform','translate('+f2(x)+' '+f2(y)+') rotate('+f2(ha*180/PI)+')')}}el._f=fr;
   }
-  for(const[id,el]of pool.ped)if(!seen.has(id)){el.remove();pool.ped.delete(id)}
+  if(pool.ped.size!==sim.ped.length)for(const[id,el]of pool.ped)if(el._f!==fr){el.remove();pool.ped.delete(id)}
   // trains and boom gates
-  let ts='',gs='';
+  // What stands or moves off the lanes is drawn in six groups, in this order, and each is rewritten only when it has changed:
+  // crossing gates and cars parked in car parks, people walking to and from them, cars in the fixed bays, boom gates, cars
+  // waiting in driveways, cars manoeuvring. A full car park is not redrawn because one person is walking across it.
+  let ts='',gs='';const ge=pool.ge,gk=pool.gk,part=i=>{if(pool.gp[i]!==gs){pool.gp[i]=gs;ge[i].innerHTML=gs}gs=''};
   for(const q of sim.rails){
     const rl=q.rl,tr=q.tr;
     if(tr){const len=rl.tlen||70,n=3,cl=len/n;for(let i=0;i<n;i++){const pos=tr.h-tr.dir*(cl*(i+0.5)),c=polyAt(rl.pts,rl.cum,pos);const an=atan2(c[3],c[2]);ts+=at([c[0]+SIDE.sx()*0.3,c[1]+0.5],an,rc(-cl/2+0.4,-1.5,cl-0.8,3,ART.shade,0.9,' opacity=".22"'))+at(c,an,rc(-cl/2+0.4,-1.45,cl-0.8,2.9,ART.glass,0.9)+rc(-cl/2+1.5,-1.3,cl-3,2.6,'#F8F3E4',0.4)+rc(-cl/2+1.5,-0.2,cl-3,0.4,'#789AB0')+'<g class="d1">'+rc(-cl/4-1,-0.7,2,1.4,'#C8D2CE',0.15)+rc(cl/4-1,-0.7,2,1.4,'#C8D2CE',0.15)+'</g>')}}
@@ -6191,18 +6614,24 @@ function renderDyn(al){
       const a=add(c,mul(nn,hw+0.3)),b=on?sub(c,mul(nn,hw-0.2)):add(a,mul([c[2],c[3]],-s.w+0.4));
       gs+='<path d="'+pth([a,b])+'" class="gate"/><circle cx="'+f2(a[0])+'" cy="'+f2(a[1])+'" r=".45" fill="'+(on&&floor(sim.t*2)%2?'#d9534a':'#5a3f3c')+'"/>'}
   }
-  for(const id in (sim.cpo||{})){const g=A.G.parks&&A.G.parks[id],o=sim.cpo[id];if(g)for(const b of g.bays)if(o[b.id]>0)gs+=carAt(b.c[0],b.c[1],b.ang*180/PI,CARCOL[o[b.id]-1])}
+  {let key='';for(const id in (sim.cpo||{})){const g=A.G.parks&&A.G.parks[id],o=sim.cpo[id];key+=id+':';if(g)for(const b of g.bays)key+=(o[b.id]|0)+','}key+='|'+gs;
+    if(gk[0]!==key){gk[0]=key;for(const id in (sim.cpo||{})){const g=A.G.parks&&A.G.parks[id],o=sim.cpo[id];if(g)for(const b of g.bays)if(o[b.id]>0)gs+=carAt(b.c[0],b.c[1],b.ang*180/PI,CARCOL[o[b.id]-1])}part(0)}else gs=''}
   for(const w of sim.wfx||[]){const q=polyAt(w.pts,w.cum,min(w.L,(sim.t-w.t)*1.3));gs+='<circle cx="'+f2(q[0]+SIDE.sx()*0.12)+'" cy="'+f2(q[1]+0.16)+'" r=".34" fill="'+ART.shade+'" opacity=".2"/><circle cx="'+f2(q[0])+'" cy="'+f2(q[1])+'" r=".34" fill="'+ART.shirt[w.c]+'"/><circle cx="'+f2(q[0])+'" cy="'+f2(q[1])+'" r=".16" fill="'+ART.skin+'"/>'}
-  (A.base.parks||[]).forEach((pk,i)=>{const oc=sim.occ&&sim.occ[i];if((A.base.prot||[]).some(p=>p.park===i&&p.off))return;if(oc)pk.bays.forEach((b,k)=>{if(oc[k]>0)gs+=carAt(b[0],b[1],90,CARCOL[oc[k]-1])})});
+  part(1);
+  {let key='';(A.base.parks||[]).forEach((pk,i)=>{const oc=sim.occ&&sim.occ[i];key+='/';if(oc)for(let k=0;k<pk.bays.length;k++)key+=(oc[k]|0)+','});
+    if(gk[2]!==key){gk[2]=key;(A.base.parks||[]).forEach((pk,i)=>{const oc=sim.occ&&sim.occ[i];if((A.base.prot||[]).some(p=>p.park===i&&p.off))return;if(oc)pk.bays.forEach((b,k)=>{if(oc[k]>0)gs+=carAt(b[0],b[1],90,CARCOL[oc[k]-1])})});part(2)}}
   for(const q of sim.props||[]){
     if(!q.gate)continue;const e=sim.t-q.t0,f=e<1?0:e<1.8?(e-1)/0.8:e<3.4?1:e<4.2?1-(e-3.4)/0.8:0,tn=[-q.nn[1],q.nn[0]],h=add(add(q.bd,mul(q.nn,2.6)),mul(tn,1.9)),ang=atan2(-tn[1],-tn[0])*180/PI-f*82;
     gs+='<g transform="translate('+f2(h[0])+' '+f2(h[1])+') rotate('+f2(ang)+')"><rect x="-.1" y="-.14" width="1.8" height=".28" rx=".1" fill="#f5f6f3"/><path d="M.3 0H1.600" stroke="#d9534a" stroke-width=".28" stroke-dasharray=".5 .5"/></g><rect x="'+f2(h[0]-.45)+'" y="'+f2(h[1]-.45)+'" width=".9" height=".9" rx=".2" fill="#3b4447"/><circle cx="'+f2(h[0])+'" cy="'+f2(h[1])+'" r=".24" fill="'+(f>0.95?'#6fbf73':e<4.2?'#e2b84a':'#d9534a')+'"/>';
   }
   for(const q of sim.props||[])if(q.gate){const e=sim.t-(q.xt==null?-9:q.xt),f=e<0.6?e/0.6:e<5?1:e<5.8?1-(e-5)/0.8:0,tn=[-q.nn[1],q.nn[0]],h=sub(add(q.bd,mul(q.nn,2.6)),mul(tn,1.9)),ang=atan2(tn[1],tn[0])*180/PI+f*82;
     gs+='<g transform="translate('+f2(h[0])+' '+f2(h[1])+') rotate('+f2(ang)+')"><rect x="-.1" y="-.14" width="1.8" height=".28" rx=".1" fill="#f5f6f3"/><path d="M.3 0H1.600" stroke="#d9534a" stroke-width=".28" stroke-dasharray=".5 .5"/></g><rect x="'+f2(h[0]-.4)+'" y="'+f2(h[1]-.4)+'" width=".8" height=".8" rx=".2" fill="#3b4447"/>'}
+  part(3);
   for(const q of sim.props||[])if(q.park==null&&!q.gate&&!q.cp&&q.cars>0){const n=q.hn||q.nn,p=add(q.inp,mul(n,2.2));gs+=carAt(p[0],p[1],atan2(n[1],n[0])*180/PI,q.ccol||CARCOL[q.i%CARCOL.length])}
+  part(4);
   for(const x of sim.fx||[]){const p=sim.fxPose(x);gs+=carAt(p[0],p[1],p[2]*180/PI,x.col)}
-  if(ts!==pool.ts){pool.ts=ts;$('D-train').innerHTML=ts}if(gs!==pool.gs){pool.gs=gs;$('D-gate').innerHTML=gs}
+  part(5);
+  if(ts!==pool.ts){pool.ts=ts;$('D-train').innerHTML=ts}
   const colr=ART.lamp;
   for(const l of A.lamps||[])if(l.el){const st=sim.armState(l.JN,l.rid,l.turn);if(l.st!==st){l.st=st;const c=l.el.children;if(l.ci)c[l.ci].setAttribute('fill',colr[st]);else c[2].setAttribute('fill',st==='r'?colr.r:colr.off),c[3].setAttribute('fill',st==='a'?colr.a:colr.off),c[4].setAttribute('fill',st==='g'?colr.g:colr.off)}}
   for(const l of A.xl||[])if(l.el)l.el.setAttribute('fill',l.x.sig.state==='veh'?colr.g:l.x.sig.state==='amber'?colr.a:colr.r);
@@ -6339,12 +6768,12 @@ function renderOverlay(){
     for(const R of G.rl)for(const L of R.lanes||[])if(!L.runs.length&&L.pts.length){const p=L.pts[L.pts.length>>1];s+='<g transform="translate('+f2(p[0])+' '+f2(p[1])+') scale('+f2(px(1))+')"><circle r="9" class="o-warn"/><path d="M0 -4V1M0 3.6V4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>'}
   }
   if(KT.is(A.mode)||A.mode==='build'||(sel&&sel.t==='kstrip'))s+=KT.overlay(H,dot,px);
-  $('L-ov').innerHTML=s;
+  $('L-ov').innerHTML=s;PLANT.focus();
 }
 function renderAll(){renderStatic();renderOverlay()}
 function applyView(){
   const v=A.view;if(A.base)clampView();$('world').setAttribute('transform','translate('+f2(v.tx)+' '+f2(v.ty)+') scale('+(SIDE.right?'-'+v.k.toFixed(4)+' ':'')+v.k.toFixed(4)+')');
-  {const c=$('map').classList;c.toggle('lod',v.k<5.2);canopyDetail(v.k>=20);c.toggle('z1',v.k<8.5);c.toggle('z2',v.k<4.5);c.toggle('z3',v.k<3)}
+  {const c=$('map').classList;c.toggle('lod',v.k<5.2);canopyDetail(v.k>=20);c.toggle('z1',v.k<8.5);c.toggle('zq',v.k<PLANT.zq);c.toggle('z2',v.k<4.5);c.toggle('z3',v.k<3)}
 }
 
 /* ---------- Junction: drawing surface stacks, fills, rows and barriers ----------
@@ -6389,12 +6818,11 @@ const MCOL={white:'#FFFDF5',yellow:'#F2C94C',red:'#D9534F',green:'#5BAA6A',blue:
 KD.fills=G=>{
   let pt='',rs='';const mk=G.mk,col=c=>MCOL[c]||c||MCOL.white,list=mk?mk.fills.slice():[],path=(d,cls,x)=>'<path d="'+d+'" class="'+cls+'"'+(x||'')+'/>';
   for(const JN of G.jl)for(const fc of JN.faces||[])if(fc.t&&fc.t.auto)list.push({m:fc.t,polys:[fc.poly],inset:fc.inset});
-  for(const o of list){const f=o.m,up=fUp(f),blk=f.trav==='block',cw=col(f.col),raised=up&&(blk||!!f.mat),green=blk&&(f.mat==='grass'||f.mat==='bed');let s='',top='';
+  for(const o of list){const f=o.m,up=fUp(f),blk=f.trav==='block',cw=col(f.col),raised=up&&(blk||!!f.mat);let s='',top='';
     o.polys.forEach((pl0,pi)=>{const pl=!o.R&&raised?blunt(pl0,0.9):pl0;if(!pl||pl.length<3)return;const d=pth(o.R?pl:simp(pl,0.02),1),part=o.parts&&o.parts[pi];
       if(raised)s+=path(d,'r-shadow',' transform="translate(.4 .5)"')+path(d,'r-kerb')+path(d,'f-'+(f.mat||'concrete'));
       if(o.inset)s+=path(pth(o.inset.poly,1),'f-'+o.inset.mat);
       else if(f.mat)s+=path(d,'f-'+f.mat);else if(up)s+=path(d,f.elev.wid?'t-cushion':'t-hump');
-      if(green){const c=centroid(pl),h=hash(f.id+pi);top+=at(add(c,[(h%7-3)*0.12,(h%5-2)*0.12]),0,'<g transform="scale('+(abs(polyArea(pl))>9?0.8:0.5)+')">'+OBJSVG.shrub()+'</g>')}
       if(f.mark==='hatch')s+=path(d,'f-hatch',f.edge?' stroke="'+cw+'" stroke-width=".16"':f.col?' stroke="'+cw+'" stroke-width=".14"':'');
       else if(f.mark==='solid')s+='<path d="'+d+'" fill="'+cw+'" opacity=".85"/>';
       else if(f.mark==='kc')s+=path(d,'f-kc',' stroke="'+C.yellow+'" stroke-width=".17"');
@@ -6520,16 +6948,16 @@ CPD.paint=G=>{
   return s?'<g class="cp">'+s+'</g>':'';
 };
 CPD.raised=G=>{
-  let s='',sh='',tr='';
+  let s='';
   for(const id in G.parks||{}){const g=G.parks[id];
     for(const i of g.isl){const k=i.kind,fill=k==='rain'?CPC.rain:k==='planter'?ART.paint:ART.lawn;
       s+='<path d="'+pth(i.poly,1)+'" fill="'+fill+'" stroke="'+ART.kerb+'" stroke-width="'+(k==='planter'?'.34':'.24')+'" stroke-linejoin="round"/>';
       const c=centroid(i.poly),ax=sub(mix(i.poly[2],i.poly[3],0.5),mix(i.poly[0],i.poly[1],0.5)),ay=sub(mix(i.poly[1],i.poly[2],0.5),mix(i.poly[0],i.poly[3],0.5)),long=vlen(ax)>=vlen(ay)?ax:ay,sm=min(vlen(ax),vlen(ay));
       if(k==='planter'){const P=i.poly.map(q=>mix(q,c,0.22));s+='<path d="'+pth(P,1)+'" fill="'+ART.hedge[1]+'"/>'}
       if(k==='rain'){for(const t of[0.25,0.5,0.75]){const p=add(c,mul(long,t-0.5));s+='<circle cx="'+f2(p[0])+'" cy="'+f2(p[1])+'" r="'+f2(min(0.45,sm*0.22))+'" fill="'+ART.hedge[1]+'"/>'}}
-      for(let j=0;j<i.trees;j++){const p=add(c,mul(long,(j+0.5)/i.trees-0.5)),r=clamp(sm*0.62,1.1,2.2),kk=hash(i.id+':'+j)%3;sh+=treeShade(p[0],p[1],r);tr+=treeUse(p[0],p[1],r,kk)}}
+    }      // (the trees and planting of an island: PLANT.parks)
   }
-  return{flat:s,shade:sh,trees:tr};
+  return{flat:s};
 };
 CPD.objs=G=>{
   let s='';
@@ -6633,6 +7061,7 @@ function initInput(){
       if(IN.drag)endDrag(true);IN.pan=null;if(IN.rt){IN.rt=0;RT.abort()}      // a second finger: pan and zoom, nothing is built
       const a=[...IN.pts.values()];IN.pinch={d:dist(a[0],a[1]),c:mix(a[0],a[1],0.5)};IN.pan=null;IN.down=null;return;
     }
+    if(IN.pinch)return;                                       // a third finger during a pinch takes nothing: no handle, no pan, no tap
     const p=toWorld(e.clientX,e.clientY);IN.down={x:e.clientX,y:e.clientY,t:performance.now(),p,moved:false};
     if(RT.active()&&!(e.pointerType==='mouse'&&e.button!==0)){RT.ptype=e.pointerType;IN.rt=1;RT.down(p);return}
     const h=A.mode!=='view'&&!KT.road?handleAt(p,e.pointerType==='pen'):null;
@@ -6653,7 +7082,9 @@ function initInput(){
   });
   const up=e=>{
     if(!IN.pts.has(e.pointerId))return;IN.pts.delete(e.pointerId);
-    if(IN.pinch){if(IN.pts.size<2){IN.pinch=null;IN.down=null;IN.pan=null}return}
+    if(IN.pinch){if(IN.pts.size<2){IN.pinch=null;IN.down=null;IN.pan=null}
+      else{const a=[...IN.pts.values()];IN.pinch={d:dist(a[0],a[1]),c:mix(a[0],a[1],0.5)}}      // one of three fingers lifted: the pinch carries on from the two that remain, without a jump
+      return}
     const dn=IN.down;IN.down=null;IN.pan=null;
     if(IN.rt){IN.rt=0;if(e.type==='pointercancel')RT.abort();else RT.up(toWorld(e.clientX,e.clientY),!!(dn&&dn.moved));return}
     if(IN.drag){const moved=dn&&dn.moved,h=IN.drag.h;endDrag(false);if(!moved)tapHandle(h);return}
@@ -6839,9 +7270,8 @@ function tap(p){
     if(!loc)A.sel=null;
     else if(loc.JN)A.sel={t:'junc',j:loc.JN.id};
     else{
-      const R=loc.R,r=R.m,eid=r.edges[loc.e].id,same=A.sel&&A.sel.t==='edge'&&A.sel.edge===eid&&!A.sel.node&&abs((A.sel.s||0)-loc.s)<3;
-      if(false&&!same)A.sel={t:'edge',road:R.id,edge:eid,s:loc.s};
-      else if(r.strips[loc.k].use==='reserve')A.sel={t:'kstrip',road:R.id,strip:r.strips[loc.k].id};      // reserved space is picked up whole, with everything built on it
+      const R=loc.R,r=R.m;
+      if(r.strips[loc.k].use==='reserve')A.sel={t:'kstrip',road:R.id,strip:r.strips[loc.k].id};      // reserved space is picked up whole, with everything built on it
       else A.sel={t:'strip',road:R.id,strip:r.strips[loc.k].id,s:loc.s};
     }
   }else if(A.sub!=='rules'){
@@ -7154,25 +7584,30 @@ function updatePanel(){
 }
 // Goal evaluation runs in a background worker built from this page's own script, so editing and the simulation stay smooth.
 // Each request carries a sequence number: a newer edit cancels the older run and stale answers are dropped. Without workers it runs here.
-let QT=0,EW=null,ESEQ=0,EBUSY=false;
+// The worker's script is put together once. The original street's results are kept here as they come back and sent with each
+// request, so a worker started afresh (a newer edit replaced the run in progress) does not score the original again.
+let QT=0,EW=null,ESEQ=0,EBUSY=false,EURL=null,EDUE=false,EWAIT=null;const EBASE={};
+// a result is in: the panel shows it, and a Test design that was waiting for it goes ahead
+function resIn(){EDUE=false;updatePanel();if(EWAIT){const f=EWAIT;EWAIT=null;f(A.res)}}
 function evalWorker(){
   if(EW)return EW;
-  try{const src='var window=self,document=null,localStorage={getItem(){return null},setItem(){},removeItem(){},key(){return null},length:0};\n'+document.querySelector('script:not([src])').textContent+
-      '\nconst BL={};onmessage=e=>{const m=e.data;SIDE.right=!!m.right;const sc=createScenario(m.id),b=sc.base,bk=m.id+(m.right?"/r":"");RESERVE.fixed=!b.free;A.base=b;const d0=JSON.stringify(sc.D);BL[bk]=BL[bk]||[];'+
-      'const per=(b.periods||[{name:""}]).map((p,i)=>({name:p.name,base:BL[bk][i]||(BL[bk][i]=evaluate(JSON.parse(d0),b,240,i)),now:evaluate(JSON.parse(m.d),b,240,i)}));postMessage({seq:m.seq,per})};';
-    EW=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-    EW.onmessage=e=>{EBUSY=false;if(e.data.seq!==ESEQ)return;const b=A.base,cost=costOf(),per=e.data.per;for(const p of per)p.ok=periodOk(b,p.now,p.base);
-      A.res={per,cost,pass:!b.free&&per.every(p=>p.ok)&&(!b.budget||cost.tot<=b.budget)};updatePanel()};
-    EW.onerror=()=>{EW=false;EBUSY=false;A.res=runTest();updatePanel()};
+  try{if(!EURL){const src='var window=self,document=null,localStorage={getItem(){return null},setItem(){},removeItem(){},key(){return null},length:0};\n'+document.querySelector('script:not([src])').textContent+
+      '\nconst BL={};onmessage=e=>{const m=e.data;SIDE.right=!!m.right;const sc=createScenario(m.id),b=sc.base,bk=m.id+(m.right?"/r":"");RESERVE.fixed=!b.free;A.base=b;const d0=JSON.stringify(sc.D);BL[bk]=BL[bk]||m.base||[];'+
+      'const per=(b.periods||[{name:""}]).map((p,i)=>({name:p.name,base:BL[bk][i]||(BL[bk][i]=evaluate(JSON.parse(d0),b,240,i)),now:evaluate(JSON.parse(m.d),b,240,i)}));postMessage({seq:m.seq,bk,per})};';
+      EURL=URL.createObjectURL(new Blob([src],{type:'text/javascript'}))}
+    EW=new Worker(EURL);
+    EW.onmessage=e=>{EBUSY=false;EBASE[e.data.bk]=e.data.per.map(p=>p.base);if(e.data.seq!==ESEQ)return;const b=A.base,cost=costOf(),per=e.data.per;for(const p of per)p.ok=periodOk(b,p.now,p.base);
+      A.res={per,cost,pass:!b.free&&per.every(p=>p.ok)&&(!b.budget||cost.tot<=b.budget)};resIn()};
+    EW.onerror=()=>{EW=false;EBUSY=false;A.res=runTest();resIn()};
   }catch(e){EW=false}
   return EW;
 }
 function queueTest(){
-  A.res=null;clearTimeout(QT);const seq=++ESEQ;
+  A.res=null;clearTimeout(QT);const seq=++ESEQ;EDUE=true;
   QT=setTimeout(()=>{
     if(IN.drag||LIB.drag)return queueTest();
     if(EBUSY&&EW){EW.terminate();EW=null;EBUSY=false}                // a newer design supersedes the run in progress
-    const w=evalWorker();if(w){EBUSY=true;w.postMessage({seq,id:A.base.id,d:snap(),right:SIDE.right})}else{A.res=runTest();updatePanel()}
+    const w=evalWorker();if(w){EBUSY=true;w.postMessage({seq,id:A.base.id,d:snap(),right:SIDE.right,base:EBASE[A.base.id+(SIDE.right?'/r':'')]})}else{A.res=runTest();resIn()}
   },450);
 }
 
@@ -7283,7 +7718,7 @@ VI.frame=()=>{
   if(VI.sel&&A.mode!=='view')VI.sel=null;
   const e=VI.find(sim);
   if(VI.sel&&!e){const r=VI.last;VI.sel=null;VI.follow=false;if(r)toast(r.type+' #'+r.id+' has '+(r.kind==='ped'?'arrived at ':'left by ')+r.to)}
-  if(!e){if(g)g.innerHTML='';if(card)card.classList.remove('on');VI.last=null;return}
+  if(!e){if(g&&g.firstChild)g.innerHTML='';if(card&&VI.last!==null)card.classList.remove('on');VI.last=null;return}
   if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='L-vi';g.setAttribute('pointer-events','none');$('world').insertBefore(g,$('L-obj'))}
   const k=A.view.k,px=n=>n/k,[dn,td,end]=VI.lines(sim,e),c=VI.at(e),w=f2(max(0.5,px(5)));
   g.innerHTML=(dn?'<path d="'+dn+'" class="vi-done" stroke-width="'+w+'"/>':'')+(td?'<path d="'+td+'" class="vi-halo" stroke-width="'+f2(max(0.9,px(9)))+'"/><path d="'+td+'" class="vi-todo" stroke-width="'+w+'"/>':'')
@@ -7381,7 +7816,6 @@ function ctxBar(items){
 
 /* ---------- contextual controls ---------- */
 const INS={how:'take',local:false};
-function strideLabel(st){const U=USE[st.use];return U.n}
 function buildCtx(){
   const sel=A.sel,G=A.G,D=A.D;
   const tool=(k,l)=>({l,a:KT.road===k,on:()=>{KT.road=KT.road===k?null:k;KT.draw=null;KT.pk=null;RT.begin();CPK.guides=null;if(k==='park')A.sel=null;refreshUI();if(KT.road)toast(k==='draw'?'Tap where the road starts: a junction, a place on a road, or open ground':k==='park'?'Tap the corners of the site, beside a street':'Tap a road where the node goes')}});
@@ -7599,9 +8033,12 @@ function runTest(){
   return{per,cost,pass:!b.free&&per.every(p=>p.ok)&&(!b.budget||cost.tot<=b.budget)};
 }
 function testDesign(){
-  sheet('Testing',b=>{},true);
-  setTimeout(()=>{
-    const r=runTest(),base=r.per[0].base,now=r.per[0].now,pass=r.pass,L=A.base.level;
+  // The scoring run is the one the background worker makes after every edit: Test design shows its result as soon as it is in,
+  // and the street keeps running meanwhile. (Without workers the run is made here.)
+  sheet('Testing',b=>{},true);const mine=$('sheet').firstChild;
+  const show=r=>{
+    if($('sheet').firstChild!==mine)return;                 // closed while it waited
+    const base=r.per[0].base,now=r.per[0].now,pass=r.pass,L=A.base.level;
     let h='';
     if(!A.base.free){
       h+='<div class="verdict '+(pass?'ok':'no')+'">'+(pass?'Brief met':'Not there yet')+'</div>'+goalCards(goalList(r));
@@ -7610,12 +8047,12 @@ function testDesign(){
     h+='<h4>Original and yours</h4><table class="cmp"><tr><th></th><th>Original</th><th>Yours</th><th></th></tr>';
     for(const[k,l]of MEAS){const a=base.sc[k],c=now.sc[k];if(a==null&&c==null)continue;const d=round((c||0)-(a||0));h+='<tr class="'+(k==='community'?'big':'')+'"><td>'+l+'<small>'+measText(k,now)+'</small></td><td>'+(a==null?'–':round(a))+'</td><td>'+(c==null?'–':round(c))+'</td><td class="'+(d>1?'up':d<-1?'dn':'')+'">'+(d>0?'+':'')+d+'</td></tr>'}
     h+='</table>';
-    A.res=r;updatePanel();
     sheet(pass?'Level '+L.n+' complete':'Test results',b=>{
       b.innerHTML=h;b.querySelectorAll('.gl').forEach(e=>e.onclick=()=>e.classList.toggle('open'));
       if(pass&&L.n<LV.length){const r=el('div','row'),nx=el('button','opt on','Next level'),st=el('button','opt','Keep improving');nx.onclick=()=>{closeSheet();loadScenario('L'+(L.n+1))};st.onclick=closeSheet;r.append(nx,st);b.appendChild(r)}
     },true);
-  },60);
+  };
+  if(A.res)setTimeout(()=>show(A.res),60);else{EWAIT=show;if(!EDUE)queueTest()}
 }
 
 /* ---------- menu, campaign browser, saving ---------- */
@@ -7634,9 +8071,12 @@ function thumb(id){
 }
 function scenarioPicker(sandbox){
   sheet(sandbox?'Sandbox':'Campaign',b=>{
+    // a card's picture is a drawing of the whole place: it is made when the card comes into view, not for all thirty at once
+    const io=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);e.target.innerHTML=thumb(e.target.dataset.id)}},{rootMargin:'200px'}):null;
+    const pics=t=>{if(io)io.observe(t);else t.innerHTML=thumb(t.dataset.id)};
     const card=(L,open)=>{
-      const best=PROG[L.id],c=el('button','sc'+(A.D&&A.D.scn===L.id?' on':'')+(open?'':' lock'),'<span class="th">'+thumb(L.id)+'</span><span class="sk">'+(L.n?'Level '+L.n:'Free play')+(best?' · passed '+best:loadLocal(L.id)?' · in progress':'')+'</span><b>'+esc(L.name)+'</b><small>'+(open?LAYOUT[L.layout]:'Pass an earlier level to open')+'</small>');
-      c.onclick=()=>{if(!open)return toast('Pass one of the three levels before this one to open it');closeSheet();loadScenario(L.id)};return c;
+      const best=PROG[L.id],c=el('button','sc'+(A.D&&A.D.scn===L.id?' on':'')+(open?'':' lock'),'<span class="th" data-id="'+L.id+'"></span><span class="sk">'+(L.n?'Level '+L.n:'Free play')+(best?' · passed '+best:loadLocal(L.id)?' · in progress':'')+'</span><b>'+esc(L.name)+'</b><small>'+(open?LAYOUT[L.layout]:'Pass an earlier level to open')+'</small>');
+      c.onclick=()=>{if(!open)return toast('Pass one of the three levels before this one to open it');closeSheet();loadScenario(L.id)};pics(c.firstChild);return c;
     };
     if(sandbox){b.appendChild(el('p','note','Open places with no brief, no locks and every tool. The road reserve is not enforced here.'));const g=el('div','scn');for(const L of DEV.concat(SANDBOX))g.appendChild(card(L,true));b.appendChild(g);return}
     for(let i=0;i<LV.length;i+=10){b.appendChild(el('h4','','Campaign 0'+(i/10+1)));const g=el('div','scn');for(const L of LV.slice(i,i+10))g.appendChild(card(L,unlocked(L.n)));b.appendChild(g)}
@@ -7647,6 +8087,7 @@ function loadScenario(id,fresh,given){
   A.D=SIDE.in(given)||(!fresh&&loadLocal(id))||JSON.parse(A.d0);      // a design that is handed in (pasted, carried over) is in left-hand form
   if(A.D.scn!==id||!A.D.roads)A.D=JSON.parse(A.d0);
   A.undo=[];A.redo=[];A.sel=null;A.res=null;A.bl=null;A.D0=null;A.mode='view';
+  for(const k in THUMB)delete THUMB[k];                  // the campaign pictures are several megabytes of drawing: not kept while a place is being played
   A.G=buildGeo(A.D,A.base);buildNet(A.G);A.sim=new Sim(A.base,11);A.sim.bind(A.G);
   $('scn-name').textContent=(A.base.level.n?A.base.level.n+' · ':'')+A.base.name;
   renderGround();clearDyn();renderAll();fitView();refreshUI();saveLocal();
@@ -9166,7 +9607,7 @@ CS.tray=()=>{const w=el('div','xs'),R=A.G.roads[CS.road],tot=CS.st.reduce((t,q)=
   return w};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-30.411d28d',reg:null};
+const APP={v:'1.0',build:'2026-12-30.c8f92d9',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
@@ -9220,10 +9661,10 @@ function start(hot){
   loadScenario(id,false,given);
   if(first)menu();
   // The simulation always runs at four times real time, in fixed steps; drawing interpolates between the last two steps.
-  const STEP=0.1,SPEED=4;let last=performance.now(),ui=0,acc=0,n=0;
+  const STEP=0.1,SPEED=4;let last=performance.now(),ui=0,acc=0,n=0,shown=null;
   const frame=ts=>{
-    const dt=min(0.05,max(0,(ts-last)/1000));last=ts;
-    if(A.playing&&!IN.drag&&A.sim&&dt>0){
+    const dt=min(0.05,max(0,(ts-last)/1000));last=ts;let moved=false;
+    if(A.playing&&!IN.drag&&A.sim&&dt>0){moved=true;
       acc+=dt*SPEED;
       while(acc>=STEP){
         acc-=STEP;A.sim.step(STEP);for(const v of A.sim.veh){v.q0=v.q1;v.q1=vehPose(v)}
@@ -9231,7 +9672,7 @@ function start(hot){
         if(++n%20===0){A.sim.setMult(dayMult(A.base,DAY.t));if(A.tsig!==undefined&&timedSig(A.D,DAY.t)!==A.tsig)rebuild()}      // a timed rule has just come into force or lapsed
       }
     }
-    renderDyn(acc/STEP);VI.frame();
+    if(moved||A.dynDirty||A.sim!==shown){shown=A.sim;renderDyn(acc/STEP)}VI.frame();      // nothing is redrawn while nothing moves
     if(ts-ui>500){ui=ts;drawTimeline();KT.tick()}
     requestAnimationFrame(frame);
   };
