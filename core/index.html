@@ -48,7 +48,7 @@ input,select{font:inherit;color:inherit}
 <button class="tb" data-tool="marks"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 12l8-8M12 20l8-8"/></svg>Intersection Marking</button>
 <button class="tb" data-tool="tm"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>Traffic Manager</button></div>
 <div id="toast"></div>
-<script>const J_BUILD={"version": "core-0.1", "commit": "caba9bc", "built": "2026-12-31T05:04:30Z"};</script>
+<script>const J_BUILD={"version": "core-0.1", "commit": "873bd5d", "built": "2026-12-31T05:08:34Z"};</script>
 <script>/* 00_math.js */
 /* ---------- Junction: maths and polyline helpers (world units are metres, y points down) ---------- */
 const {PI,sin,cos,tan,atan2,sqrt,abs,min,max,floor,ceil,round,hypot,acos}=Math;
@@ -1090,6 +1090,7 @@ GEO.build=D=>{
   for(const id in D.secs){const s=D.secs[id];for(const e of['a','b']){const n=G.nodes[s[e]];if(!n)throw new Error('Section '+id+' refers to a missing node '+s[e]);n.arms.push({sec:id,end:e});n.deg++}}
   for(const id in D.secs)G.secs[id]=GEO.align(D,D.secs[id]);
   for(const id in D.secs)GEO.profile(D,G,G.secs[id]);
+  GEO.attach(D,G);
   for(const id in G.nodes)GEO.junction(D,G,G.nodes[id]);
   for(const id in D.secs)GEO.surface(D,G,G.secs[id]);
   GEO.steps(D,G);
@@ -1144,6 +1145,15 @@ GEO.profile=(D,G,R)=>{
   };
   // the parts of the cross-section by level at station s: [{d0,d1,level,key}] (key names the raised side, so a kerb can be followed along)
   R.levels=s=>{const o=[];for(const p of R.prof(s)){if(p.alt){const a={d0:p.alt.side?p.alt.d:p.d0,d1:p.alt.side?p.d1:p.alt.d,level:lev(p.alt.t),key:p.k},m={d0:p.alt.side?p.d0:p.alt.d,d1:p.alt.side?p.alt.d:p.d1,level:lev(p.t),key:p.k};if(p.alt.side)o.push(m,a);else o.push(a,m)}else o.push({d0:p.d0,d1:p.d1,level:lev(p.t),key:p.k})}return o};
+};
+// A path end joined to a road's footpath (node.on = {sec,s,k,side}) stands on that footpath's outer edge wherever the road goes, and the
+// path ends along that edge. The node's x,y are kept equal to that point (they are derived, like everything else here).
+GEO.attach=(D,G)=>{
+  for(const id in D.nodes){const n=D.nodes[id],o=n.on;if(!o)continue;const R=G.secs[o.sec],p=R&&R.prof(clamp(o.s,0,R.L)).find(q=>q.k===o.k);
+    if(!p){G.issues.push({node:id,why:'The footpath this path was joined to is no longer there'});continue}
+    const s=clamp(o.s,0,R.L),pt=R.at(s,o.side?p.d1:p.d0),t=R.dirAt(s);
+    if(dist(pt,[n.x,n.y])>0.004){n.x=f2(pt[0]);n.y=f2(pt[1]);for(const a of G.nodes[id].arms){G.secs[a.sec]=GEO.align(D,D.secs[a.sec]);GEO.profile(D,G,G.secs[a.sec])}}
+    if(G.nodes[id].deg===1){const a=G.nodes[id].arms[0],Q=G.secs[a.sec],q=Q.dirAt(a.end==='a'?0:Q.L),nq=[-q[1],q[0]],c=dot(t,nq);if(abs(c)>0.3)Q.bv[a.end]=c>0?t:[-t[0],-t[1]]}}
 };
 // a fillet of radius r between two lines (point, outward direction), b lying clockwise of a by angle phi
 GEO.fillet=(pa,ua,pb,ub,r,phi)=>{
@@ -1249,7 +1259,7 @@ const ROADS={
     const n={id:rdId(D,'n'),x:rdR(p[0]),y:rdR(p[1])};D.nodes[n.id]=n;
     const q=JSON.parse(JSON.stringify(sec));q.id=rdId(D,'s');q.a=n.id;q.ends.a=rdEnd0();q.bend=b2;D.secs[q.id]=q;
     sec.b=n.id;sec.ends.b=rdEnd0();sec.bend=b1;
-    ROADS.rekey(D,q.b,id,q.id);
+    ROADS.rekey(D,q.b,id,q.id);if(D.tm&&D.tm.secs&&D.tm.secs[id])D.tm.secs[q.id]=JSON.parse(JSON.stringify(D.tm.secs[id]));
     for(const m of Object.values(D.nodes))if(m.on&&m.on.sec===id&&m.on.s>s){m.on.sec=q.id;m.on.s=rdR(m.on.s-s)}
     return{ok:true,node:n.id,secs:[id,q.id],actual:{s:rdR(s),x:n.x,y:n.y}};
   },
@@ -1303,6 +1313,13 @@ const ROADS={
     const x=ROADS.newXs(D,kind,like),s={id:rdId(D,'s'),a,b,xs:x.xs,axis:x.axis,bend:bend||null,ends:{a:rdEnd0(),b:rdEnd0()},speed:x.speed,kind};
     D.secs[s.id]=s;return{ok:true,sec:s.id};
   },
+  // where a path end at world point w joins the footpath of a road section: -> {on, p} or null. The road's lanes are not cut.
+  footAt(D,secId,w){const sec=D.secs[secId],g=ROADS.g(secId);if(!sec||!g||!sec.xs.some(s=>M.TYPES[s.t].veh))return null;const pr=ROADS.proj(secId,w),L=g.L,s=clamp(pr.s,0.01,L-0.01);
+    const side=pr.d<0?0:1,xs=side?sec.xs.slice().reverse():sec.xs;let st=null;for(const q of xs){if(M.TYPES[q.t].veh)break;if(M.TYPES[q.t].ped){st=q;break}}if(!st)return null;
+    const p=g.prof(s).find(q=>q.k===st.k);if(!p)return null;return{on:{sec:secId,s:rdR(s),k:st.k,side},p:g.at(s,side?p.d1:p.d0)}},
+  // the same for a tap on a junction's corner paving: the nearer of the two footpaths that meet there, at its end
+  footAtCorner(D,nid,key,w){const N=J.G.nodes[nid],c=N&&N.corners.find(q=>q.key===key);if(!c)return null;let b=null;
+    for(const[a,q]of[[c.A,c.A.oR],[c.B,c.B.oL]]){if(!a.pt)continue;const f=ROADS.footAt(D,a.sec,a.pt(q-0.3*Math.sign(q||1)));if(f&&(!b||dist(f.p,w)<dist(b.p,w)))b=f}return b},
   /* ---- reading the built geometry ---- */
   g:id=>J.G&&J.G.secs&&J.G.secs[id],
   // lateral extent of a section at a station: [d of its left edge, d of its right edge]
@@ -1329,13 +1346,16 @@ const ROADS={
     if(key==='ease'){E.ease=v;return{ok:true}}
     v=+v;if(v!==v)return{ok:false,reason:'not a number'};let a=v,why;
     if(key==='taper'){const L=ROADS.len(sec),o=s.ends[end==='a'?'b':'a'].taper||0;if(a<0){a=0;why='a taper cannot be shorter than nothing'}if(a>L-o){a=max(0,L-o);why='the section is '+rdR(L)+' m long'+(o?' and its other end tapers over '+o+' m':'')}}
-    E[key]=rdR(a);return a===v?{ok:true,actual:{[key]:E[key]}}:{ok:true,modified:true,actual:{[key]:E[key]},reason:why}})},
+    E[key]=rdR(a);return a===v?{ok:true,actual:{[key]:E[key]}}:ROADS.mod({[key]:E[key]},why)})},
   setNode(id,key,v){v=+v;return J.act('Node '+key,{node:id,key,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};const n=D.nodes[id];return ROADS.moveNode(D,id,key==='x'?[v,n.y]:[n.x,v])})},
   // a boundary node placed d metres from its neighbour m, along the line to it
   setDist(id,m,v){v=+v;return J.act('Node distance',{node:id,from:m,value:v},D=>{if(!(v>=0))return{ok:false,reason:'not a distance'};const n=D.nodes[id],o=D.nodes[m],u=unit(sub(rdP(n),rdP(o)));return ROADS.moveNode(D,id,add(rdP(o),mul(u,v)))})},
-  setRot(id,v){v=+v;return J.act('Node rotation',{node:id,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};for(const s of rdSecsAt(D,id))s.ends[rdEndOf(s,id)].rot=rdR(v);return{ok:true}})},
+  setRot(id,v){v=+v;return J.act('Node rotation',{node:id,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};const a=clamp(v,-80,80);D.nodes[id].rot=rdR(a);return a===v?{ok:true}:ROADS.mod({rot:a},'a boundary can turn 80° at most')})},
+  mod(actual,reason){J.ui.toast(reason);return{ok:true,modified:true,actual,reason}},
+  // which of a section's two edge offsets (eL, eR) is the given side of a boundary node; side 0 = left looking along the node's first section a->b
+  edgeKey(D,id,q,side){const S0=rdSecsAt(D,id)[0],same=q===S0||rdEndOf(q,id)!==rdEndOf(S0,id);return(side===0)===same?'eL':'eR'},
   setCorner(node,key,v){v=+v;return J.act('Corner radius',{node,key,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};const n=D.nodes[node];n.corners=n.corners||{};const a=max(0,v);n.corners[key]=Object.assign(n.corners[key]||{},{r:rdR(a)});
-    return a===v?{ok:true}:{ok:true,modified:true,actual:{r:a},reason:'a radius cannot be negative'}})},
+    return a===v?{ok:true}:ROADS.mod({r:a},'a radius cannot be negative')})},
   insertAt(sec,s){const r=J.act('Insert node',{sec,s:rdR(s)},D=>ROADS.split(D,sec,s));if(r&&r.ok){RD.plus=null;J.select({kind:'node',id:r.node})}return r},
   remove(){const s=J.sel;if(!s)return;
     if(s.kind==='node'){const r=J.act('Remove node',{node:s.id},D=>ROADS.removeNode(D,s.id));if(r&&r.ok)J.select(r.sec?{kind:'sec',id:r.sec}:null);return r}
@@ -1347,14 +1367,16 @@ const ROADS={
   // the node a drawn vertex at world point w uses or makes: an existing node, a new node splitting a section, a path joined to a footpath, or open ground
   vertex(D,w,pick,res){
     const tol=RD.HIT/J.view.k;
-    if(RD.snap||pick&&pick.node){let b=null,bd=tol;for(const m of Object.values(D.nodes)){const d=dist(w,rdP(m));if(d<bd){bd=d;b=m}}if(pick&&pick.node&&!b)b=D.nodes[pick.node.id||pick.node];if(b){res.snap='node';return b.id}}
+    const put=(p,on)=>{const n={id:rdId(D,'n'),x:rdR(p[0]),y:rdR(p[1])};if(on)n.on=on;D.nodes[n.id]=n;return n.id};
+    {let b=null,bd=RD.snap?tol:tol/3;for(const m of Object.values(D.nodes)){const d=dist(w,rdP(m));if(d<bd){bd=d;b=m}}if(b){res.snap='node';return b.id}}
+    if(pick&&pick.node){if(RD.kind==='path'&&pick.corner){const f=ROADS.footAtCorner(D,pick.node,pick.corner,w);if(f){res.snap='footpath';return put(f.p,f.on)}}
+      else{res.snap='node';return pick.node}}
     if(pick&&pick.sec){const id=pick.sec.id||pick.sec,sec=D.secs[id],pr=ROADS.proj(id,w),L=ROADS.len(id);
       if(sec&&pr.s>0.5&&pr.s<L-0.5){
         // a path drawn to a road's footpath joins that footpath where it is: the road's lanes are not cut
-        if(RD.kind==='path'&&sec.xs.some(s=>M.TYPES[s.t]&&M.TYPES[s.t].veh)){const sp=ROADS.span(id,pr.s),side=pr.d<0?0:1,xs=side?sec.xs.slice().reverse():sec.xs,st=xs.find(s=>s.t==='walk');
-          if(st){let d=side?sp[1]:sp[0];for(const s of xs){if(s===st)break;d+=side?-s.w:s.w}const p=ROADS.at(id,pr.s,d),n={id:rdId(D,'n'),x:rdR(p[0]),y:rdR(p[1]),on:{sec:id,s:rdR(pr.s),k:st.k,side}};D.nodes[n.id]=n;res.snap='footpath';return n.id}}
+        if(RD.kind==='path'){const f=ROADS.footAt(D,id,w);if(f){res.snap='footpath';return put(f.p,f.on)}}
         const r=ROADS.split(D,id,RD.snap?Math.round(pr.s):pr.s);if(r.ok){res.snap='section';res.split=r.secs;return r.node}}}
-    const p=RD.snap?[Math.round(w[0]),Math.round(w[1])]:w,n={id:rdId(D,'n'),x:rdR(p[0]),y:rdR(p[1])};D.nodes[n.id]=n;res.snap=RD.snap?'metre':null;return n.id;
+    res.snap=RD.snap?'metre':null;return put(RD.snap?[Math.round(w[0]),Math.round(w[1])]:w);
   },
   addVertex(w,pick){
     const dr=RD.draw,req={kind:RD.kind,style:RD.style,x:rdR(w[0]),y:rdR(w[1]),from:dr.last};
@@ -1364,14 +1386,14 @@ const ROADS={
         if(RD.style==='curve'&&dr.prev){const t=unit(sub(A,dr.prev)),c=dot(t,unit(sub(B,A)));if(c<0.995&&c>-0.2)bend=add(A,mul(t,dist(A,B)/(2*max(0.35,c)))).map(rdR)}      // leaves the last section in its own direction
         const like=dr.sec&&D.secs[dr.sec],q=ROADS.addSec(D,dr.last,id,RD.kind,like,bend);if(!q.ok)return q;res.sec=q.sec;res.bend=bend}
       return res});
-    if(r&&r.ok){const D=J.D;dr.prev=r.sec&&D.secs[r.sec].bend||(dr.last&&D.nodes[dr.last]?rdP(D.nodes[dr.last]):null);dr.last=r.node;if(r.sec)dr.sec=r.sec;dr.n++;J.redraw()}
+    if(r&&r.ok){const D=J.D;dr.prev=r.sec&&D.secs[r.sec].bend||(dr.last&&D.nodes[dr.last]?rdP(D.nodes[dr.last]):null);dr.last=r.node;if(r.sec)dr.sec=r.sec;dr.n++;ROADS.bar();J.redraw()}
     return r;
   },
   // a line drawn freehand becomes a chain of sections through the points that matter
   freehand(pts,picks){
     const P=simp(pts,1.5);if(P.length<2||polyLen(P)<2)return{ok:false,reason:'too short to be a section'};
     return J.act('Draw freehand',{kind:RD.kind,pts:P.map(p=>p.map(rdR))},D=>{const res={ok:true,secs:[],nodes:[]};let last=null,like=null;
-      P.forEach((p,i)=>{const r={},id=(i===0||i===P.length-1)?ROADS.vertex(D,p,picks[i?1:0],r):(()=>{const n={id:rdId(D,'n'),x:rdR(p[0]),y:rdR(p[1])};D.nodes[n.id]=n;return n.id})();
+      P.forEach((p,i)=>{const r={},id=(i===0||i===P.length-1)?ROADS.vertex(D,p,picks[i?1:0],r):M.node(D,p[0],p[1]).id;
         if(last&&id!==last){const q=ROADS.addSec(D,last,id,RD.kind,like);if(q.ok){res.secs.push(q.sec);like=D.secs[q.sec]}}res.nodes.push(id);last=id});
       return res});
   },
@@ -1396,11 +1418,11 @@ const ROADS={
     const f=(lab,v,fn,step)=>'<label>'+lab+'<input type="number" inputmode="decimal" step="'+(step||0.1)+'" value="'+rdR(v)+'" onchange="'+fn+'"></label>';let h='<div class="rd-p">';
     if(s.kind==='node'){const n=D.nodes[s.id];if(!n)return null;const S=rdSecsAt(D,s.id);
       h+='<b>'+(S.length>2?'Junction':S.length===2?'Section boundary':'End')+'</b>'+f('X',n.x,"ROADS.setNode('"+s.id+"','x',this.value)")+f('Y',n.y,"ROADS.setNode('"+s.id+"','y',this.value)");
-      if(S.length===2){h+=f('Rotation °',S[0].ends[rdEndOf(S[0],s.id)].rot||0,"ROADS.setRot('"+s.id+"',this.value)",1);
+      if(S.length===2){h+=f('Rotation °',n.rot||0,"ROADS.setRot('"+s.id+"',this.value)",1);
         for(const q of S){const e=rdEndOf(q,s.id),m=rdOther(q,s.id),E=q.ends[e];h+=f('to '+m+' m',dist(rdP(n),rdP(D.nodes[m])),"ROADS.setDist('"+s.id+"','"+m+"',this.value)")+f('taper',E.taper||0,"ROADS.setEnd('"+q.id+"','"+e+"','taper',this.value)",0.5)+
           '<button class="'+(E.ease==='lin'?'':'on')+'" onclick="ROADS.setEnd(\''+q.id+"','"+e+"','ease','"+(E.ease==='lin'?'s':'lin')+'\')">'+(E.ease==='lin'?'Straight':'Eased')+'</button>'}
-        const E=S[0].ends[rdEndOf(S[0],s.id)],fl=rdEndOf(S[0],s.id)==='a';      // (edges named as seen looking along the first section away from this node... kept simple: left and right of the first section)
-        h+=f('Left edge',fl?E.eL:E.eR,"ROADS.setEdge('"+s.id+"',0,this.value)")+f('Right edge',fl?E.eR:E.eL,"ROADS.setEdge('"+s.id+"',1,this.value)")}
+        const E=S[0].ends[rdEndOf(S[0],s.id)];      // (left and right as seen along the first section)
+        h+=f('Left edge',E.eL||0,"ROADS.setEdge('"+s.id+"',0,this.value)")+f('Right edge',E.eR||0,"ROADS.setEdge('"+s.id+"',1,this.value)")}
       if(S.length<=2)h+='<button onclick="ROADS.remove()" id="rd-rm">Remove node</button>'}
     else if(s.kind==='end'){const q=D.secs[s.sec];if(!q)return null;const E=q.ends[s.end],a="'"+s.sec+"','"+s.end+"'";
       h+='<b>Approach end</b>'+f('Setback',E.setback||0,'ROADS.setEnd('+a+",'setback',this.value)")+f('Offset',E.shift||0,'ROADS.setEnd('+a+",'shift',this.value)")+f('Rotation °',E.rot||0,'ROADS.setEnd('+a+",'rot',this.value)",1)+
@@ -1410,8 +1432,7 @@ const ROADS={
     return h+'</div>';
   },
   // the left (0) or right (1) outer edge moved sideways at a boundary node, on both sections that meet there
-  setEdge(id,side,v){v=+v;return J.act('Node edge',{node:id,side,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};const S=rdSecsAt(D,id),f0=rdEndOf(S[0],id)==='a';
-    S.forEach((q,i)=>{const e=rdEndOf(q,id),same=i===0||((e==='a')!==f0);q.ends[e][(side===0)===same===f0?'eL':'eR']=rdR(v)});return{ok:true}})},
+  setEdge(id,side,v){v=+v;return J.act('Node edge',{node:id,side,value:v},D=>{if(v!==v)return{ok:false,reason:'not a number'};for(const q of rdSecsAt(D,id))q.ends[rdEndOf(q,id)][ROADS.edgeKey(D,id,q,side)]=rdR(v);return{ok:true}})},
   corner:(node,key)=>{const g=J.G&&J.G.nodes&&J.G.nodes[node];return g&&g.corners&&g.corners.find(c=>c.key===key)},
 };
 
@@ -1420,9 +1441,9 @@ const ROADS={
 const sp=w=>W2S(w), pathS=(pl,close)=>pl.length?'M'+pl.map(p=>{const q=sp(p);return q[0].toFixed(1)+' '+q[1].toFixed(1)}).join('L')+(close?'Z':''):'';
 const H=(type,w,o)=>{const h=Object.assign({type,w},o);RD.H.push(h);return h};
 const dot1=(w,r,cls,ex)=>{const q=sp(w);return'<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="'+r+'" class="'+cls+'"'+(ex||'')+'/>'};
-const glyph=(w,d)=>{const q=sp(w);return'<path transform="translate('+q[0].toFixed(1)+' '+q[1].toFixed(1)+')" d="'+d+'" class="rd-g"/>'};
+const glyph=(w,d,u)=>{const q=sp(w);return'<path transform="translate('+q[0].toFixed(1)+' '+q[1].toFixed(1)+')'+(u?' rotate('+(atan2(u[1],u[0])*180/PI).toFixed(1)+')':'')+'" d="'+d+'" class="rd-g"/>'};
 const label=(w,t,dy)=>{const q=sp(w);return'<text x="'+q[0].toFixed(1)+'" y="'+(q[1]+(dy||0)).toFixed(1)+'" class="rd-t">'+t+'</text>'};
-const CSS='<style>.rd-ext{fill:rgba(47,125,109,.13);stroke:#2f7d6d;stroke-width:2;stroke-linejoin:round}.rd-n{fill:#fff;stroke:#2f7d6d;stroke-width:3}.rd-n.on{fill:#2f7d6d;stroke:#fff}.rd-n.att{stroke:#d39a2c}.rd-plus{fill:#2f7d6d;stroke:#fff;stroke-width:2.5}.rd-h{fill:#f2c14e;stroke:#fff;stroke-width:2.5}.rd-h.on{fill:#2f3a36}.rd-g{fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round}.rd-h+.rd-g{stroke:#26332f}'+
+const CSS='<style>.rd-ext{fill:rgba(47,125,109,.13);stroke:#2f7d6d;stroke-width:2;stroke-linejoin:round}.rd-n{fill:#fff;stroke:#2f7d6d;stroke-width:3}.rd-n.on{fill:#2f7d6d;stroke:#fff}.rd-n.att{stroke:#d39a2c}.rd-far{stroke-width:2;opacity:.8}.rd-plus{fill:#2f7d6d;stroke:#fff;stroke-width:2.5}.rd-h{fill:#f2c14e;stroke:#fff;stroke-width:2.5}.rd-h.on{fill:#2f3a36}.rd-g{fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round}.rd-h+.rd-g{stroke:#26332f}'+
   '.rd-t{font:700 13px var(--ui,system-ui);fill:#2f3a36;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.rd-l{fill:none;stroke:#2f7d6d;stroke-width:2;stroke-dasharray:6 5}.rd-b{fill:none;stroke:#f2c14e;stroke-width:3;stroke-linecap:round}.rd-snapl{fill:none;stroke:#d39a2c;stroke-width:1.5;stroke-dasharray:3 4}</style>';
 // the outline of a whole section
 const extent=id=>{const g=ROADS.g(id),sec=J.D.secs[id];if(g&&g.edge&&sec.xs.length){try{const a=g.edge(sec.xs[0].k,0),b=g.edge(sec.xs[sec.xs.length-1].k,1);if(a&&b&&a.length>1)return a.concat(b.slice().reverse())}catch(e){}}
@@ -1436,32 +1457,34 @@ function overlay(){
   if(RD.mode==='draw'){for(const n of Object.values(D.nodes))h+=dot1(rdP(n),5,'rd-n');
     const dr=RD.draw;if(dr&&dr.last&&D.nodes[dr.last]){h+=dot1(rdP(D.nodes[dr.last]),10,'rd-n on');if(RD.hover)h+='<path class="rd-l" d="'+pathS([rdP(D.nodes[dr.last]),RD.hover])+'"/>'}
     if(RD.grab&&RD.grab.free)h+='<path class="rd-b" d="'+pathS(RD.grab.free)+'"/>';return h}
-  if(!s)return h;
-  if(s.kind==='sec'&&D.secs[s.id]){const sec=D.secs[s.id],L=ROADS.len(s.id);
-    h+='<path class="rd-ext" d="'+pathS(extent(s.id),1)+'"/>'+nodeDot(D.nodes[sec.a])+nodeDot(D.nodes[sec.b]);
-    const m=ROADS.at(s.id,L/2,0);H('bend',m,{sec:s.id});h+=dot1(m,7,'rd-h');
+  const shown=new Set(),nd=n=>{shown.add(n.id);return nodeDot(n)};
+  if(s&&s.kind==='sec'&&D.secs[s.id]){const sec=D.secs[s.id],L=ROADS.len(s.id);
+    h+='<path class="rd-ext" d="'+pathS(extent(s.id),1)+'"/>'+nd(D.nodes[sec.a])+nd(D.nodes[sec.b]);
+    const m=ROADS.at(s.id,L/2,0);
     h+=label(ROADS.at(s.id,L/2,ROADS.span(s.id,L/2)[0]),rdR(L).toFixed(1)+' m',-10);
     const ps=RD.plus&&RD.plus.sec===s.id?clamp(RD.plus.s,0,L):L/2,pp=ROADS.at(s.id,ps,0);
-    if(dist(pp,m)*J.view.k>26||RD.plus){H('plus',pp,{sec:s.id,s:ps});h+=dot1(pp,13,'rd-plus')+glyph(pp,'M-6 0H6M0 -6V6')}}
-  const nid=s.kind==='node'?s.id:s.kind==='end'?D.secs[s.sec]&&D.secs[s.sec][s.end]:s.kind==='corner'?s.node:null,n=nid&&D.nodes[nid];
+    if(dist(pp,m)*J.view.k>30||!RD.plus){H('bend',m,{sec:s.id});h+=dot1(m,7,'rd-h')}
+    if(RD.plus&&RD.plus.sec===s.id){H('plus',pp,{sec:s.id,s:ps,r:17});h+=dot1(pp,13,'rd-plus')+glyph(pp,'M-6 0H6M0 -6V6')}}
+  const nid=!s?null:s.kind==='node'?s.id:s.kind==='end'?D.secs[s.sec]&&D.secs[s.sec][s.end]:s.kind==='corner'?s.node:null,n=nid&&D.nodes[nid];
   if(n){const S=rdSecsAt(D,nid),gn=J.G.nodes&&J.G.nodes[nid];
     if(S.length===2){      // a boundary: its line, a turning handle, the two outer edges, the two taper lengths
       const q=S[0],e=rdEndOf(q,nid),st=endS(q.id,e),spn=ROADS.span(q.id,st),pl=ROADS.at(q.id,st,spn[0]),pr=ROADS.at(q.id,st,spn[1]),u=unit(sub(pr,pl));
       h+='<path class="rd-l" d="'+pathS([pl,pr])+'"/>';
-      const rp=add(pr,mul(u,22/J.view.k));H('rot',rp,{node:nid,c:rdP(n),u});h+=dot1(rp,9,'rd-h')+glyph(rp,'M-4 -3A5 5 0 1 1 -4 3');
-      H('edge',pl,{node:nid,side:e==='a'?0:1,u:mul(u,-1)});H('edge',pr,{node:nid,side:e==='a'?1:0,u});h+=dot1(pl,7,'rd-h')+dot1(pr,7,'rd-h');
+      const rp=add(pr,mul(u,26/J.view.k));H('rot',rp,{node:nid,c:rdP(n),u});h+=dot1(rp,9,'rd-h')+glyph(rp,'M-4 -3A5 5 0 1 1 -4 3');
+      H('edge',pl,{node:nid,side:0,u:mul(u,-1)});H('edge',pr,{node:nid,side:1,u});h+=dot1(pl,7,'rd-h')+dot1(pr,7,'rd-h');
       for(const t of S){const te=rdEndOf(t,nid),T=t.ends[te].taper||0,L=ROADS.len(t.id),ts=te==='a'?T:L-T,sn=ROADS.span(t.id,ts),tp=add(ROADS.at(t.id,ts,sn[1]),mul(inward(t.id,te),T?0:14/J.view.k));
         const w=add(tp,mul(unit(sub(ROADS.at(t.id,ts,sn[1]),ROADS.at(t.id,ts,sn[0]))),16/J.view.k));H('taper',w,{sec:t.id,end:te});h+=dot1(w,8,'rd-h')+glyph(w,'M-4 0H4M2 -3L5 0L2 3')+(T?label(w,rdR(T)+' m',22):'')}}
     if(S.length>2&&gn){      // a junction: each approach end, and each corner
       for(const a of gn.arms||[]){const sid=a.sec.id||a.sec,mid=a.cut?mix(a.cut[0],a.cut[1],0.5):ROADS.at(sid,endS(sid,a.end),0),on=s.kind==='end'&&s.sec===sid&&s.end===a.end;
-        H('arm',mid,{sec:sid,end:a.end});h+=dot1(mid,on?11:9,'rd-h'+(on?' on':''))+(on?'':glyph(mid,'M-4 0H4M0 -4V4'));
+        H('arm',mid,{sec:sid,end:a.end});h+=dot1(mid,on?11:9,'rd-h'+(on?' on':''))+(on?'':glyph(mid,'M-5 0H5M-2.5 -2.5L-5 0L-2.5 2.5M2.5 -2.5L5 0L2.5 2.5',a.u));
         if(on&&a.cut){const u=unit(sub(a.cut[1],a.cut[0])),rp=add(a.cut[1],mul(u,20/J.view.k));H('rot',rp,{sec:sid,end:a.end,c:mid,u});h+='<path class="rd-l" d="'+pathS(a.cut)+'"/>'+dot1(rp,9,'rd-h')+glyph(rp,'M-4 -3A5 5 0 1 1 -4 3')}}
       for(const c of gn.corners||[]){if(!c.arc||!c.arc.length)continue;const m=c.arc[c.arc.length>>1],on=s.kind==='corner'&&s.key===c.key;H('corner',m,{node:nid,key:c.key,c});h+=dot1(m,on?10:7,'rd-h'+(on?' on':''))+(on?label(m,'R '+rdR(c.r),-16):'')}}
-    h+=nodeDot(n,s.kind==='node');
-    if(RD.grab&&RD.grab.snapl)h+='<path class="rd-snapl" d="'+pathS(RD.grab.snapl)+'"/>'}
+    shown.add(nid);h+=nodeDot(n,s.kind==='node')}
+  // every other node: a small mark that can be tapped or dragged at once (a junction's middle is a handle without a mark)
+  for(const m of Object.values(D.nodes))if(!shown.has(m.id)){H('node',rdP(m),{id:m.id,r:16});if(!(J.G.nodes[m.id]&&J.G.nodes[m.id].deg>2))h+=dot1(rdP(m),4.5,'rd-n rd-far')}
   return h;
 }
-const hit=e=>{let b=null,bd=RD.HIT;const pr={node:0,plus:1};for(const h of RD.H){const q=sp(h.w),d=hypot(q[0]-e.sx,q[1]-e.sy)-(pr[h.type]===0?3:0);if(d<bd){bd=d;b=h}}return b};
+const hit=e=>{let b=null,bd=1e9;for(const h of RD.H){const q=sp(h.w),d=hypot(q[0]-e.sx,q[1]-e.sy);if(d<(h.r||RD.HIT)&&d-(h.type==='plus'?6:0)<bd){bd=d-(h.type==='plus'?6:0);b=h}}return b};
 const pickOf=e=>e.pick!==undefined?e.pick:GEO.pick(J.G,e.w);
 const sheet=()=>{if(J.tool!=='roads')return;const s=J.sel;if(s&&s.kind==='sec')return;J.ui.sheet(RD.mode==='draw'?null:ROADS.panel())};
 
@@ -1470,9 +1493,9 @@ function down(e){
   const h=hit(e);if(!h)return false;
   const g=RD.grab={h,w0:e.w,s0:[e.sx,e.sy],moved:false,d:null},D=J.D;
   if(h.type==='arm'){const E=D.secs[h.sec].ends[h.end];g.v0={setback:E.setback||0,shift:E.shift||0};g.u=mul(inward(h.sec,h.end),1);g.axis=null}
-  if(h.type==='corner'){const c=h.c,a=c.arc,ch=dist(a[0],a[a.length-1]),phi=c.r>0.01?2*Math.asin(clamp(ch/(2*c.r),0,1)):PI/2,th=PI-phi;g.r0=c.r||0;g.k=max(0.08,1/sin(max(0.1,th/2))-1);
-    const m=a[a.length>>1],cm=mix(a[0],a[a.length-1],0.5);g.u=dist(m,cm)>1e-3?unit(sub(cm,m)):unit(sub(rdP(D.nodes[h.node]),m))}      // towards the inside of the bend: a larger radius
-  if(h.type==='edge'){const S=rdSecsAt(D,h.node),E=S[0].ends[rdEndOf(S[0],h.node)],fl=rdEndOf(S[0],h.node)==='a';g.v0=(h.side===0)===fl?(E.eL||0):(E.eR||0)}
+  if(h.type==='corner'){const c=h.c;g.r0=c.r||0;g.k=max(0.05,1/sin(clamp(c.phi/2,0.1,PI/2))-1);g.u=unit(add(c.A.u,c.B.u))}      // the middle of the arc lies r*k from where the two kerb lines meet, along their bisector
+  if(h.type==='taper'){g.v0=D.secs[h.sec].ends[h.end].taper||0;g.u=inward(h.sec,h.end)}
+  if(h.type==='edge'){const q=rdSecsAt(D,h.node)[0];g.v0=q.ends[rdEndOf(q,h.node)][h.side?'eR':'eL']||0}
   return true;
 }
 function begin(g,name){if(!g.d)g.d=J.drag(name);return g.d}
@@ -1483,23 +1506,25 @@ function move(e){
   const h=g.h,dv=sub(e.w,g.w0);
   if(h.type==='plus'){const pr=ROADS.proj(h.sec,e.w),L=ROADS.len(h.sec);RD.plus={sec:h.sec,s:clamp(RD.snap?Math.round(pr.s):pr.s,0,L)};J.redraw();return}
   if(h.type==='node'){const sn=ROADS.snap(J.D,h.id,e.w);g.req={node:h.id,x:rdR(e.w[0]),y:rdR(e.w[1])};g.snap=sn;
-    begin(g,'Move node').update(D=>{g.res=ROADS.moveNode(D,h.id,sn.p)});g.res.snap=sn.kind;g.res.snapTargets=sn.targets.map(t=>({kind:t.kind,id:t.id}));g.res.requested={x:g.req.x,y:g.req.y};
+    const S=rdSecsAt(J.D,h.id),pk=e.pick,f=S.length===1&&S[0].kind==='path'&&sn.kind!=='node'&&pk&&(pk.sec&&pk.sec!==S[0].id?ROADS.footAt(J.D,pk.sec,e.w):pk.corner?ROADS.footAtCorner(J.D,pk.node,pk.corner,e.w):null);
+    if(f){sn.p=f.p;sn.kind='footpath'}
+    begin(g,'Move node').update(D=>{g.res=ROADS.moveNode(D,h.id,sn.p);if(f)D.nodes[h.id].on=f.on});g.res.snap=sn.kind;g.res.snapTargets=sn.targets.map(t=>({kind:t.kind,id:t.id}));g.res.requested={x:g.req.x,y:g.req.y};
     if(dist(sn.p,e.w)>0.005){g.res.modified=true;g.res.reason='snapped ('+sn.kind+')'}return}
   if(h.type==='bend'){const sec=J.D.secs[h.sec],A=rdP(J.D.nodes[sec.a]),B=rdP(J.D.nodes[sec.b]),mid=mix(A,B,0.5),off=dist(e.w,mid),str=RD.snap&&off*J.view.k<10;
     const c=str?null:[rdR(2*e.w[0]-mid[0]),rdR(2*e.w[1]-mid[1])];g.req={sec:h.sec,through:e.w.map(rdR)};begin(g,'Bend section').update(D=>{D.secs[h.sec].bend=c});g.res={ok:true,actual:{bend:c},modified:str||undefined,reason:str?'snapped straight':undefined};return}
-  if(h.type==='taper'){const L=ROADS.len(h.sec),pr=ROADS.proj(h.sec,e.w);let T=h.end==='a'?pr.s:L-pr.s;if(RD.snap)T=Math.round(T*2)/2;const o=J.D.secs[h.sec].ends[h.end==='a'?'b':'a'].taper||0,a=clamp(T,0,max(0,L-o));
+  if(h.type==='taper'){const L=ROADS.len(h.sec);let T=g.v0+dot(dv,g.u);if(RD.snap)T=Math.round(T*2)/2;const o=J.D.secs[h.sec].ends[h.end==='a'?'b':'a'].taper||0,a=clamp(T,0,max(0,L-o));
     g.req={sec:h.sec,end:h.end,taper:rdR(T)};begin(g,'Taper length').update(D=>{D.secs[h.sec].ends[h.end].taper=rdR(a)});g.res={ok:true,actual:{taper:rdR(a)},modified:a!==T||undefined,reason:a!==T?'limited by the section length ('+rdR(L)+' m)':undefined};return}
   if(h.type==='arm'){const al=dot(dv,g.u),ac=dot(dv,rgt(g.u));if(!g.axis)g.axis=abs(al)>=abs(ac)?'setback':'shift';
     let v=g.axis==='setback'?g.v0.setback+al:g.v0.shift+(h.end==='a'?ac:-ac);if(RD.snap)v=Math.round(v*2)/2;g.req={sec:h.sec,end:h.end,[g.axis]:rdR(v)};
     begin(g,'Approach '+g.axis).update(D=>{D.secs[h.sec].ends[h.end][g.axis]=rdR(v)});g.res={ok:true,actual:{[g.axis]:rdR(v)}};return}
   if(h.type==='rot'){const a0=atan2(h.u[1],h.u[0]),a=atan2(e.w[1]-h.c[1],e.w[0]-h.c[0]);let dg=(a-a0)*180/PI;while(dg>180)dg-=360;while(dg<-180)dg+=360;
-    const cur=h.sec?(J.D.secs[h.sec].ends[h.end].rot||0):(()=>{const q=rdSecsAt(J.D,h.node)[0];return q.ends[rdEndOf(q,h.node)].rot||0})();if(g.rot0==null)g.rot0=cur;
+    const cur=h.sec?(J.D.secs[h.sec].ends[h.end].rot||0):(J.D.nodes[h.node].rot||0);if(g.rot0==null)g.rot0=cur;
     let v=g.rot0+dg;if(RD.snap)v=Math.round(v);v=clamp(v,-80,80);g.req={node:h.node,sec:h.sec,end:h.end,rot:rdR(v)};
-    begin(g,'Rotate boundary').update(D=>{if(h.sec)D.secs[h.sec].ends[h.end].rot=rdR(v);else for(const q of rdSecsAt(D,h.node))q.ends[rdEndOf(q,h.node)].rot=rdR(v)});g.res={ok:true,actual:{rot:rdR(v)}};return}
+    begin(g,'Rotate boundary').update(D=>{if(h.sec)D.secs[h.sec].ends[h.end].rot=rdR(v);else D.nodes[h.node].rot=rdR(v)});g.res={ok:true,actual:{rot:rdR(v)}};return}
   if(h.type==='corner'){let r=g.r0+dot(dv,g.u)/g.k;if(RD.snap)r=Math.round(r*2)/2;const a=max(0,r);g.req={node:h.node,key:h.key,r:rdR(r)};
     begin(g,'Corner radius').update(D=>{const n=D.nodes[h.node];n.corners=n.corners||{};n.corners[h.key]=Object.assign(n.corners[h.key]||{},{r:rdR(a)})});g.res={ok:true,actual:{r:rdR(a)},modified:a!==r||undefined,reason:a!==r?'a radius cannot be negative':undefined};return}
   if(h.type==='edge'){let v=g.v0+dot(dv,h.u);if(RD.snap)v=Math.round(v*10)/10;g.req={node:h.node,side:h.side,offset:rdR(v)};
-    begin(g,'Node edge').update(D=>{const S=rdSecsAt(D,h.node),f0=rdEndOf(S[0],h.node)==='a';S.forEach((q,i)=>{const en=rdEndOf(q,h.node),same=i===0||((en==='a')!==f0);q.ends[en][((h.side===0)===f0)===same?'eL':'eR']=rdR(v)})});g.res={ok:true,actual:{offset:rdR(v)}};return}
+    begin(g,'Node edge').update(D=>{for(const q of rdSecsAt(D,h.node))q.ends[rdEndOf(q,h.node)][ROADS.edgeKey(D,h.node,q,h.side)]=rdR(v)});g.res={ok:true,actual:{offset:rdR(v)}};return}
 }
 function up(e){
   const g=RD.grab;RD.grab=null;if(!g)return;
@@ -1528,7 +1553,7 @@ J.tools.roads={label:'Roads',enter(){RD.mode='sel';RD.draw=null;ROADS.bar()},exi
   hover(e){if(RD.mode==='draw'){RD.hover=e.w;J.redraw()}}};
 J.on('sel',()=>{ROADS.bar();sheet()});J.on('tool',()=>ROADS.bar());
 J.on('act',()=>{const s=J.sel,D=J.D;      // an undo may take away what was selected
-  if(s&&((s.kind==='sec'&&!D.secs[s.id])||(s.kind==='node'&&!D.nodes[s.id])||(s.kind==='end'&&!D.secs[s.sec])||(s.kind==='corner'&&!D.nodes[s.node])))J.select(null);else{ROADS.bar();if(!(RD.grab&&RD.grab.d))sheet()}
+  if(s&&((s.kind==='sec'&&!D.secs[s.id])||(s.kind==='node'&&!D.nodes[s.id])||(s.kind==='end'&&!D.secs[s.sec])||(s.kind==='corner'&&!D.nodes[s.node])))J.select(null);else{ROADS.bar();clearTimeout(RD.st);RD.st=setTimeout(()=>{if(!RD.grab)sheet()},0)}
   if(RD.draw&&RD.draw.last&&!D.nodes[RD.draw.last])RD.draw={last:null,prev:null,n:0}});
 }
 
@@ -1883,7 +1908,7 @@ function arrow(t){const tri=(x,y,a)=>{const c=cos(a),s=sin(a),p=(u,v)=>n2(x+u*c-
   return[ln,hd]}
 function drawSym(m,g){const s=g.sym,col=colOf(m),sc=m.sc||1;let b='';
   if(m.st==='arrow'){const[ln,hd]=arrow(m.dirs||{S:1});b='<path d="'+ln+'" fill="none" stroke="'+col+'" stroke-width=".25" stroke-linecap="round"/><path d="'+hd+'" fill="'+col+'"/>'}
-  else if(m.st==='bike')b='<path transform="rotate(90) scale(1.7) translate(0 .15)" d="'+BIKE+'" fill="'+col+'"/>';
+  else if(m.st==='bike')b='<path transform="rotate(90) scale('+n2(max(0.4,min(1.7,(s.w-0.4)/1.6/sc)))+') translate(0 .15)" d="'+BIKE+'" fill="'+col+'"/>';
   else{const txt=String(m.st==='stop'?'STOP':m.txt||'TEXT').replace(/[&<>"]/g,''),fit=min(1,(s.w-0.5)/(0.78*txt.length*sc));       // letters stretched along the lane, as painted for a driver
     b='<text transform="rotate(90) scale('+n2(fit)+' 2.1)" y=".42" text-anchor="middle" style="font:700 1.15px -apple-system,BlinkMacSystemFont,\'Helvetica Neue\',Arial,sans-serif;letter-spacing:.1px" fill="'+col+'">'+txt+'</text>'}
   return'<g transform="translate('+n2(s.p[0])+' '+n2(s.p[1])+') rotate('+n2(s.ang*180/PI)+') scale('+n2(sc)+')">'+b+'</g>'}
@@ -1929,7 +1954,7 @@ MARKS.cancel=function(){const had=MARKS.pend.length;MARKS.pend=[];if(had)J.emit(
 MARKS.dir=function(k){const m=sel();if(!m)return;const d=Object.assign({},m.dirs||{S:1});if(d[k])delete d[k];else d[k]=1;if(!d.S&&!d.L&&!d.R)d.S=1;MARKS.set('dirs',d)};
 
 /* ---------- the sheet ---------- */
-const CSS='.mk{display:flex;flex-direction:column;gap:8px;font:13px/1.3 var(--ui,-apple-system,sans-serif)}.mk-r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.mk-r>b{font-weight:600;min-width:74px;color:#6c7772;font-size:12px}'+
+const CSS='.mk{display:flex;flex-direction:column;gap:6px;font:13px/1.3 var(--ui,-apple-system,sans-serif)}.mk-r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.mk-r>b{font-weight:600;min-width:58px;color:#6c7772;font-size:12px}'+
   '.mk button{min-height:36px;padding:0 12px;border-radius:10px;background:#eef1f0;font:600 13px var(--ui,-apple-system,sans-serif);color:#2f3a36;border:0}.mk button.on{background:#2f7d6d;color:#fff}.mk button.warn{color:#c4685c}'+
   '.mk .num{display:inline-flex;align-items:center;gap:2px;margin-right:8px}.mk .num span{font-size:12px;color:#6c7772;margin-right:4px}.mk .num button{min-width:36px;padding:0}.mk .num input{width:56px;height:36px;border:1px solid #dde1e0;border-radius:10px;text-align:center;font:600 14px var(--ui,-apple-system,sans-serif);background:#fff}'+
   '.mk .sw{width:30px;min-width:30px;height:30px;min-height:30px;border-radius:50%;padding:0;border:2px solid #dde1e0}.mk .sw.on{border-color:#2f7d6d}.mk-h{color:#6c7772;font-size:12.5px}';
@@ -1950,13 +1975,13 @@ function panelHtml(){const m=sel();let h='<div class="mk">';
     if(m.type==='sym'){h+='<div class="mk-r"><b>Symbol</b>'+num('sc','Scale',0.1,0.3,3,1,m)+num('rot','Turn',15,-180,180,0,m)+
         (m.st==='arrow'?['L','S','R'].map(k=>'<button data-mk="dir:'+k+'" class="'+((m.dirs||{S:1})[k]?'on':'')+'" onclick="MARKS.dir(\''+k+'\')">'+({L:'Left',S:'Ahead',R:'Right'})[k]+'</button>').join(''):'')+
         (m.st==='text'?'<input data-mk="txt" style="width:120px;height:36px;border:1px solid #dde1e0;border-radius:10px;padding:0 8px;font:600 14px sans-serif" maxlength="12" value="'+String(m.txt||'TEXT').replace(/[&<>"]/g,'')+'" onchange="MARKS.set(\'txt\',this.value.toUpperCase())">':'')+'</div>'}
+    const i=m.a.length<=2?-2:MARKS.hsel,rowA=(j,nm)=>m.a[j].mx?'':'<b>'+nm+'</b>'+numA(j,'along',m.type==='sym'?'From end':'Along',0.5,m)+numA(j,'across','Across',0.1,m);
+    h+='<div class="mk-r">'+(i===-2?m.a.map((a,j)=>rowA(j,m.type==='sym'?'Position':j?'End':'Start')).join(''):i>=0&&m.a[i]?rowA(i,'Point '+(i+1)):'<span class="mk-h">Tap a point of the shape to offset it, or drag it to another boundary.</span>')+'</div>';
     h+=cols(m);
-    const i=m.a.length<=2?-2:MARKS.hsel,rowA=(j,nm)=>m.a[j].mx?'':'<div class="mk-r"><b>'+nm+'</b>'+numA(j,'along',m.type==='sym'?'From end':'Along',0.5,m)+numA(j,'across','Across',0.1,m)+'</div>';
-    if(i===-2)h+=m.a.map((a,j)=>rowA(j,m.type==='sym'?'Position':j?'End point':'Start point')).join('');else if(i>=0&&m.a[i])h+=rowA(i,'Point '+(i+1));else h+='<div class="mk-h">Tap a point of the shape to offset it, or drag it to another boundary.</div>';
   }else{
     h+='<div class="mk-r"><b>Create</b>'+chips(KIND,MARKS.mode,'setMode')+'</div><div class="mk-r"><b>Style</b>'+chips(KIND[MARKS.mode].st,MARKS.sub,'kind')+'</div>';
     const n=MARKS.pend.length,md=MARKS.mode;
-    h+='<div class="mk-r mk-h">'+(!MARKS.ctx?'Tap an intersection, a road section or a section boundary to show its anchor points.':md==='sym'?'Tap a lane to place the symbol.':md==='fill'?(n<3?'Tap anchor points round the shape ('+n+' chosen).':'Tap the first point again to close the shape.'):n?'Tap the second anchor point.':md==='cross'?'Tap the two ends of the crossing: a kerb, or a median edge for a refuge.':'Tap two anchor points.')+
+    h+='<div class="mk-r mk-h">'+(!MARKS.ctx?'Tap an intersection, a road section or a section boundary to show its anchor points.':md==='sym'?'Tap a lane to place the symbol.':!n&&md!=='cross'&&md!=='line'?'Tap anchor points round the shape. Tap the road itself for another row of points there.':md==='fill'?(n<3?'Tap anchor points round the shape ('+n+' chosen).':'Tap the first point again to close the shape.'):n?'Tap the second anchor point.':md==='cross'?'Tap the two ends of the crossing: a kerb, or a median edge for a refuge.':'Tap two anchor points.')+
       (md==='fill'&&n>=3?' <button data-mk="close" class="on" onclick="MARKS.closeFill()">Close shape</button>':'')+(n?' <button data-mk="cancel" onclick="MARKS.cancel()">Cancel</button>':'')+'</div>'}
   return h+'</div>'}
 function panel(){if(!document.getElementById('mk-css')){const s=document.createElement('style');s.id='mk-css';s.textContent=CSS;document.head.appendChild(s)}J.ui.sheet(panelHtml())}
@@ -2236,8 +2261,8 @@ function spawnVeh(en){
   let route=null;const order=exits.map(x=>[R(),x]).sort((p,q)=>p[0]-q[0]);for(const[,x]of order){route=NET.route(n,starts,x.node,cls,R);if(route)break}
   if(!route)return false;
   const first=route[0];for(const o of SIM.veh)if(segOf(o)===first&&o.s-o.len<T.len+3)return false;      // no room yet: it waits outside the map
-  SIM.veh.push({id:SIM.uid++,type,cls,len:T.len,w:T.w,acc:T.acc,vmax:T.vmax*(0.92+R()*0.16),col:CARCOL[floor(R()*CARCOL.length)],route,ri:0,s:min(T.len,first.len*0.5),v:min(first.speed,T.vmax)*0.8,
-    lat:[0,0],wait:0,stuck:0,from:en.node});return true;
+  const nv={id:SIM.uid++,type,cls,len:T.len,w:T.w,acc:T.acc,vmax:T.vmax*(0.92+R()*0.16),col:CARCOL[floor(R()*CARCOL.length)],route,ri:0,s:min(T.len,first.len*0.5),v:min(first.speed,T.vmax)*0.8,
+    lat:[0,0],wait:0,stuck:0,from:en.node};SIM.veh.push(nv);first.veh.push(nv);return true;
 }
 // distance from the front of v to the front of the first vehicle ahead along its route, less that vehicle's length
 function leader(v,reach){
@@ -2256,20 +2281,27 @@ function yields(a,o){
   const side=dot(dz,rgt(da));if(abs(side)>0.3)return side<0;return a.id>o.id;      // the one coming from my right goes first
 }
 const strict=(a,o)=>{const n=N(),nd=n.nodes[a.node];if(!nd||nd.ctrl==='none'||nd.ctrl==='signals')return a.how==='merge'&&o.how!=='merge';const s=c=>{const A=nd.arms[c.from.sec];return A&&(A.sign==='stop'||A.sign==='give')?0:1};return s(a)<s(o)};
+// Several drivers stopped at one junction, each giving way to the next: the one who has waited longest goes, one at a time
+function first(v,c){const nd=N().nodes[c.node];if(!nd)return true;const tk=nd.tok;
+  if(tk&&SIM.t-tk.t<6&&!tk.v.gone){if(tk.v===v)return true;const sg=segOf(tk.v);if(sg.kind==='lane'&&sg.to===nd.id)return false}
+  for(const A of Object.values(nd.arms))for(const l of A.ins){let u=null;for(const q of l.veh)if(!u||q.s>u.s)u=q;
+    if(u&&u!==v&&u.v<0.5&&l.len-u.s<6&&u.held==='yield'&&(u.wait>v.wait||(u.wait===v.wait&&u.id<v.id)))return false}
+  nd.tok={v,t:SIM.t};return true}
 // may v, d metres short of the end of its lane, start along connection c? Returns '' or the reason it must wait
 function mayEnter(v,c,d){
   const n=N(),nd=n.nodes[c.node],arm=nd&&nd.arms[c.from.sec];
-  if(nd&&nd.ctrl==='signals'&&c.how==='junction'){const s=SIM.signal(nd,c.from.sec);if(s==='r')return'signal';if(s==='y'&&d>v.v*v.v/(2*3.5)+0.5)return'signal'}
+  if(nd&&nd.ctrl==='signals'&&c.how==='junction'){const s=SIM.signal(nd,c.from.sec);if(s==='r')return'signal';if(s==='y'&&d>v.v*v.v/(2*3.5)+0.5&&!v.turning)return'signal'}      // (a driver who waited through the green for a gap turns on the amber)
   if(nd&&nd.ctrl!=='signals'&&nd.ctrl!=='none'&&arm&&arm.sign==='stop'&&!v.stopped)return'stop';
   if(nd&&c.how==='junction'&&!nd.rule.block&&c.to.len>v.len+4){let free=1e9;for(const o of c.to.veh)if(o.v<2)free=min(free,o.s-o.len);
     for(const k of c.to.inn)for(const o of k.veh)if(o!==v)free-=o.len+2;if(free<v.len+1.5)return'block'}
-  const sp=max(v.v,3),tClear=x=>(d+x+v.len+1)/sp;
+  const tClear=x=>(sqrt(v.v*v.v+2*v.acc*(d+x+v.len+1))-v.v)/v.acc;
   for(const cf of c.conf){const o=cf.o;
     for(const u of o.veh){if(u.s-u.len>cf.so+1)continue;if(cf.merge&&u.s-u.len>o.len-1)continue;return'yield'}      // someone is on it and has not passed the point
     if(!yields(c,o))continue;const st=strict(c,o);
-    for(const u of o.from.veh){if(u.route[u.ri+1]!==o)continue;const du=o.from.len-u.s;if(u.held==='signal'||u.held==='block'||u.held==='stop'&&du>3)continue;
-      if(u.v<0.5&&du<6){if(!st&&v.wait>2+(v.id%7)*0.6&&(u.wait<v.wait||u.id>v.id))continue;if(st&&u.held)continue;return'yield'}
-      const tu=(du+cf.so)/max(u.v,2.5);if(tu<tClear(cf.s)+1.5&&du<70)return'yield'}}
+    let u=null;for(const q of o.from.veh)if(!u||q.s>u.s)u=q;      // the first vehicle of the other stream: those behind it follow it
+    if(u){if(u.route[u.ri+1]!==o)continue;const du=o.from.len-u.s;if(u.held==='signal'||u.held==='block'||u.held==='stop'&&du>3)continue;
+      if(u.v<0.5&&du<6){if(!st&&(v.wait>1.5||v.tok)&&first(v,c)){v.tok=1;continue}return'yield'}
+      const tu=(du+cf.so)/max(u.v,2.5);if(tu<tClear(cf.s)+1&&du<70)return'yield'}}
   return'';
 }
 // a crossing ahead that is in use (or about to be): the distance at which to stop, or 1e9
@@ -2289,22 +2321,23 @@ function stepVeh(v,dt){
     }else if(nx.kind==='conn'){
       v0=min(v0,sqrt(nx.speed*nx.speed+2*1.6*rem));
       if(rem<max(9,v.v*v.v/(2*2)+6)&&(nx.conf.length||nx.how==='junction')){
-        if(rem<3&&v.v<0.3)v.stopped=1;const why=v.go===nx&&rem<1.5?'':mayEnter(v,nx,rem);
-        if(why){bar=min(bar,rem-0.6);v.held=why;v.go=null}else v.go=nx}
+        if(rem<3&&v.v<0.3)v.stopped=1;const why=v.go===nx&&rem<v.v*v.v/10?'':mayEnter(v,nx,rem);
+        if(why){bar=min(bar,rem-0.6);v.held=why;v.go=null;if(why==='yield'&&rem<4)v.turning=1}else v.go=nx}
       bar=min(bar,crossingAhead(v,nx,rem));
     }else if(sg.kind==='conn')v0=min(v0,sqrt(nx.speed*nx.speed+2*1.6*rem)),bar=min(bar,crossingAhead(v,nx,rem));
   }
   bar=min(bar,crossingAhead(v,sg,-v.s));
-  if(sg.kind==='conn'&&v.stuck<7)for(const cf of sg.conf){const dm=cf.s-v.s;if(dm<0.5)continue;      // inside the junction: whoever is nearer the point goes first
-    for(const u of cf.o.veh){if(u.s-u.len>cf.so+1)continue;const du=cf.so-u.s;if(du<dm||(du===dm&&u.id<v.id)){bar=min(bar,dm-(cf.merge?v.len*0.3+2:2.2));break}}}
+  if(sg.kind==='conn')for(const cf of sg.conf){const dm=cf.s-v.s;if(dm<0.5)continue;      // inside the junction: whoever is nearer the point goes first
+    for(const u of cf.o.veh){if(u.s-u.len>cf.so+1)continue;const du=cf.so-u.s;if(v.stuck>4&&du>1.5&&(u.stuck<=4||v.id<u.id))continue;if(v.stuck>14&&v.id<u.id)continue;      // three or more each waiting for the next: the first to arrive goes
+      if(du<dm||(du===dm&&u.id<v.id)){bar=min(bar,dm-(cf.merge?v.len*0.3+2:2.2));break}}}
   const[gap,lv]=leader(v,60),A=T.acc,idm=(g,dv,s0)=>{const ss=s0+max(0,v.v*1.1+v.v*dv/(2*sqrt(A*BRAKE)));return 1-pow4(v.v/max(0.1,v0))-(ss/max(0.05,g))*(ss/max(0.05,g))};
   let a=A*(1-pow4(v.v/max(0.1,v0)));if(gap<1e8)a=min(a,A*idm(gap,v.v-lv,v.cls==='bike'?1:2));if(bar<1e8)a=min(a,A*idm(max(0.01,bar),v.v,0.4));
   a=max(a,-7);v.v=max(0,v.v+a*dt);if(bar<0.15&&v.v<1)v.v=0;if(gap<0.3)v.v=min(v.v,max(0,lv-0.5));
-  v.s+=v.v*dt;if(v.v<0.3){v.wait+=dt;if(sg.kind==='conn')v.stuck+=dt}else{v.wait=0;v.stuck=0}
+  v.s+=v.v*dt;if(v.v<0.3)v.wait+=dt;else v.wait=0;if(sg.kind==='conn'&&v.v<1)v.stuck+=dt;else if(v.v>2||sg.kind!=='conn')v.stuck=0;
   const k=Math.exp(-dt*1.6);v.lat=[v.lat[0]*k,v.lat[1]*k];
   while(v.s>=segOf(v).len){const cur=segOf(v),nxt=v.route[v.ri+1];if(!nxt){v.gone=1;SIM.done++;return}
     if(nxt.kind==='lane'&&cur.kind==='lane'){v.s=cur.len-0.01;v.v=0;break}      // (still waiting for a gap to change lane)
-    v.s-=cur.len;v.ri++;cur.veh.splice(cur.veh.indexOf(v),1);nxt.veh.push(v);if(nxt.kind==='conn'){v.stopped=0;v.go=null}}
+    v.s-=cur.len;v.ri++;cur.veh.splice(cur.veh.indexOf(v),1);nxt.veh.push(v);if(nxt.kind==='conn'){v.stopped=0;v.go=null;v.turning=0;v.tok=0}}
 }
 const pow4=x=>x*x*x*x;
 
@@ -2379,7 +2412,7 @@ function drawCtl(g){
           :'<g transform="translate('+f2(x)+' '+f2(y)+')"><path d="M-.62 -.5H.62L0 .62Z" fill="#FFFDF5" stroke="#C8473C" stroke-width=".16" stroke-linejoin="round"/></g>'}}}
   if(SIM._ck!==key||!g.firstChild&&h){SIM._ck=key;g.innerHTML=h}
 }
-SIM.draw=draw;
+SIM.draw=draw;SIM._dbg={mayEnter,first,yields};
 function frame(ts){
   requestAnimationFrame(frame);if(!SIM.playing||!N()){SIM._last=0;return}
   const dt=SIM._last?min(0.05,(ts-SIM._last)/1000):0;SIM._last=ts;SIM._acc+=dt*SIM.k;let n=0;
@@ -2563,7 +2596,8 @@ const DRAW={};
 DRAW.fill=(t,mat)=>(M.MATS[mat]||M.MATS[M.TYPES[t].cls]||M.MATS.asph).fill;
 DRAW.surf=(poly,fill,raised)=>'<path d="'+pth(poly,1)+'" fill="'+fill+'"'+(raised?' class="rs"':' stroke="'+fill+'" stroke-width=".06"')+'/>';
 DRAW.all=()=>{
-  const G=J.G,D=J.D;let road='',up='',kerb='',lines='',can='',sh='';
+  const G=J.G,D=J.D;let cuts=[];if(typeof MARKS!=='undefined'&&MARKS.crossings)try{cuts=MARKS.crossings(G).map(x=>x.poly).filter(Boolean)}catch(e){}
+  let road='',up='',kerb='',lines='',can='',sh='';
   for(const id in G.nodes){const N=G.nodes[id];if(!N.poly)continue;road+=DRAW.surf(N.poly,M.MATS[N.cls].fill,N.cls!=='asph');
     for(const c of N.corners){if(c.poly)up+=DRAW.surf(c.poly,M.MATS[c.cls].fill,1);if(!c.A.path||!c.B.path)kerb+=pth(c.line)}}
   for(const id in G.secs){const R=G.secs[id];if(R.void)continue;
@@ -2574,7 +2608,7 @@ DRAW.all=()=>{
       const cls=a.t==='bike'||b.t==='bike'||a.t==='bus'||b.t==='bus'?'m-edge':a.dir!==b.dir?'m-centre':'m-dash';lines+='<path class="'+cls+'" d="'+pth(R.edge(a.k,1))+'"/>'}
     // trees in planted strips, each a pure function of where it stands
     for(const st of xs){if(!M.TYPES[st.t].plant||st.w<1)continue;for(let s=R.s0+4,i=0;s<R.s1-3;s+=8.5,i++){const p=R.prof(s).find(q=>q.k===st.k);if(!p||p.w<1)continue;
-        const c=R.at(s,(p.d0+p.d1)/2),t=PLANT.tree(id+st.k+i,c[0],c[1],'street',min(3.4,p.w/2+1.7));if(t){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}}}
+        const c=R.at(s,(p.d0+p.d1)/2);if(cuts.some(q=>pip(c,q)||q.some(v=>dist(v,c)<1.5)))continue;const t=PLANT.tree(id+st.k+i,c[0],c[1],'street',min(3.4,p.w/2+1.7));if(t){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}}}
   }
   for(const t of DRAW.scatter(G)){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}
   J.layer('L-road').innerHTML=road+up+(kerb?KERB.draw(kerb):'')+'<g id="auto-lines">'+lines+'</g>';
@@ -2705,7 +2739,7 @@ function hook(){
   if(R.hooked)return;R.hooked=true;
   const on=(evt,fn)=>J.on(evt,d=>{if(live())try{fn(d)}catch(e){console.error('recorder',evt,e)}});
   on('act',onAct);on('error',d=>onErr(d,'app'));
-  on('sel',()=>{bump('sel');push('sel',{sel:selId()})});
+  on('sel',()=>{const k=JSON.stringify(selId());if(k===R.selKey)return;R.selKey=k;bump('sel');push('sel',{sel:selId()})});
   on('tool',()=>{bump('tool');push('tool',{from:R.tool,to:J.tool});R.tool=J.tool});
   on('view',()=>{bump('view');R.vp=view();if(!R.vt)R.vt=setTimeout(()=>{R.vt=0;if(live()&&R.vp)push('view',R.vp)},200)});
   on('toast',d=>{bump('toast');onToast(toText(d))});
@@ -2716,7 +2750,7 @@ function hook(){
   const wrap=(obj,name,before,after)=>{const f=obj&&obj[name];if(typeof f!=='function')return;obj[name]=function(){const a=arguments;if(live()&&before)try{before(a)}catch(e){}const out=f.apply(this,a);if(live()&&after)try{after(a,out)}catch(e){}return out}};
   if(J.ui){
     // the contextual sheet: only its opening, closing and a change of its heading are written, not every redraw of the same sheet
-    wrap(J.ui,'sheet',null,a=>{const v=a[0],sig=v==null||v===''?null:String(v.nodeType?v.textContent:v).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+    wrap(J.ui,'sheet',null,a=>{const v=a[0],raw=v==null||v===''?null:String(v.nodeType?v.innerHTML:v),sig=raw==null?null:raw.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,40)||(/(?:id|class)="([^"]+)"/.exec(raw)||[0,'sheet'])[1];
       if(sig!==R.sheetSig){R.sheetSig=sig;bump('sheet');push('sheet',{open:sig!=null,sig})}});
   }
 }
@@ -2725,8 +2759,11 @@ function listen(on){
   for(const t of['pointerdown','pointermove','pointerup','pointercancel'])doc[f](t,onPtr,o);
   doc[f]('click',onClick,o);doc[f]('input',onInput,o);doc[f]('change',onInput,o);doc[f]('keydown',onKey,o);doc[f]('wheel',onWheel,o);
   window[f]('resize',onResize);window[f]('error',onWinErr);window[f]('unhandledrejection',onWinErr);
-  if(on){R.mo=new MutationObserver(L=>{if(!live())return;const dyn=doc.getElementById('L-dyn'),can=doc.getElementById('L-canopy');
-      for(const m of L){const t=m.target.nodeType===1?m.target:m.target.parentElement;if(!t||t.closest('.rec-ui')||(dyn&&dyn.contains(t))||(can&&can.contains(t)))continue;bump('dom');break}});
+  if(on){const SMALL='#L-ov,#sheet,#toast,#tools,#top',sig=g=>(g.getAttribute('class')||'')+'|'+g.innerHTML;R.reg=new Map();for(const g of doc.querySelectorAll(SMALL))R.reg.set(g,sig(g));
+    R.mo=new MutationObserver(L=>{if(!live())return;const dyn=doc.getElementById('L-dyn'),can=doc.getElementById('L-canopy'),seen=new Set();let ch=false;
+      for(const m of L){const t=m.target.nodeType===1?m.target:m.target.parentElement;if(!t||t.closest('.rec-ui')||(dyn&&dyn.contains(t))||(can&&can.contains(t)))continue;
+        const g=t.closest(SMALL);if(!g){ch=true;continue}if(seen.has(g))continue;seen.add(g);const v=sig(g);if(R.reg.get(g)!==v){R.reg.set(g,v);ch=true}}
+      if(ch)bump('dom')});
     R.mo.observe(doc.body,{subtree:true,childList:true,attributes:true,characterData:true});tick()}
   else if(R.mo){R.mo.disconnect();R.mo=null}
 }
@@ -2783,15 +2820,15 @@ function onAct(d){
   let out=res.ok===false?'rejected':res.partial?'partial':res.modified?'modified':'ok',undeclared=false;
   const df=res.actual!==undefined?differ(req,res.actual):null;
   if(out==='ok'&&df&&df.d>1e-3){out='modified';undeclared=true}        // a changed result is never written down as a plain success
-  const e=push('act',{name:d.name,req:safe(req),res:safe(res),outcome:out,ms:r3(d.ms||0),tool:J.tool,sel:selId()});
+  const e=push('act',{name:d.name,req:safe(req),res:safe(res),outcome:out,ms:r3(d.ms||0),drag:d.drag||undefined,tool:J.tool,sel:selId()});
   if(df&&df.d>1e-6)e.diff=df;
   for(const p of P.values())p.acts.push(e);for(const p of R.wait)p.acts.push(e);
-  const q=R.perf.acts[d.name]=R.perf.acts[d.name]||{n:0,sum:0,max:0};q.n++;q.sum+=d.ms||0;q.max=Math.max(q.max,d.ms||0);
+  if(!d.drag){const q=R.perf.acts[d.name]=R.perf.acts[d.name]||{n:0,sum:0,max:0};q.n++;q.sum+=d.ms||0;q.max=Math.max(q.max,d.ms||0)}
   if(out!=='rejected'){R.done.push({name:d.name,i:e.i});R.undone.length=0}
   if(out!=='ok'){
     R.diag.push(R.lastDiag={t:e.t,i:e.i,kind:'edit',action:d.name,requested:e.req,actual:safe(res.actual),difference:df?df.d:undefined,fields:df?df.fields:undefined,outcome:
-      {rejected:'Rejected',partial:'Partially successful',modified:'Automatically modified'}[out],undeclared:undeclared||undefined,fn:res.fn||d.name,rule:res.rule,reason:res.reason,message:res.message,exception:res.exception?String(res.exception).slice(0,3000):undefined});
-    if(out==='rejected'){R.rejRun++;autoShot('rejected',1)}else autoShot('modified')}
+      {rejected:'Rejected',partial:'Partially successful',modified:'Automatically modified'}[out],undeclared:undeclared||undefined,fn:res.fn||d.name,rule:res.rule,reason:res.reason,message:res.message,shown:R.lastToast&&e.t-R.lastToast.t<800?R.lastToast.text:undefined,exception:res.exception?String(res.exception).slice(0,3000):undefined});
+    if(out==='rejected'){R.rejRun++;autoShot('rejected',1)}else if(!df||df.d>1)autoShot('modified')}
   else{R.rejRun=0;clearTimeout(R.st);R.st=setTimeout(()=>autoShot('after-edit'),1200)}
   R.sinceSnap++;if(R.sinceSnap>=8||e.t-R.snapT>15000)snap('periodic');
 }
@@ -2801,7 +2838,7 @@ function onErr(d,src){
   R.diag.push({t:e.t,i:e.i,kind:'exception',action:o.where||o.name||o.act||null,outcome:'Internal exception',message:String(msg),stack:String(o.stack||(err&&err.stack)||'').slice(0,3000),source:src,tool:J.tool,sel:selId()});
   autoShot('exception',1);
 }
-function onToast(text){const e=push('toast',{text:String(text).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)});
+function onToast(text){const e=R.lastToast=push('toast',{text:String(text).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)});
   if(R.lastDiag&&e.t-R.lastDiag.t<800&&!R.lastDiag.shown)R.lastDiag.shown=e.text}       // the message the player saw for that refusal
 function snap(why){const json=design();R.sinceSnap=0;R.snapT=T();if(json===R.lastSnap&&why==='periodic')return null;R.lastSnap=json;
   const s={name:'snapshots/'+pad(R.snaps.length+1)+'-'+why+'.json',t:T(),i:R.ev.length,why,json};R.snaps.push(s);push('snapshot',{name:s.name});return s}
@@ -2820,19 +2857,19 @@ function friction(ev){
   runs(drags.filter(failed),()=>true,12000,2,r=>add('repeated-unsuccessful-drags',r,'from '+what(r[0])));
   runs(acts,(a,b)=>akey(a)===akey(b)&&target(a.req)!=='',20000,3,r=>{add('repeated-positioning',r,akey(r[0]));if(r[r.length-1].t-r[0].t>40000&&r.length>=5)add('long-operation',r,akey(r[0])+', '+clock(r[r.length-1].t-r[0].t))});
   for(const u of by('undo')){const a=acts.filter(a=>a.t<=u.t).pop();if(a&&u.t-a.t<4000)add('immediate-undo',[a,u],a.name)}
-  runs(by('tool'),()=>true,4000,4,r=>add('tool-switching',r,r.map(e=>e.to).join(' > ')));
+  runs(by('tool'),(a,b)=>!acts.some(x=>x.t>a.t&&x.t<b.t),4000,3,r=>add('tool-switching',r,r[0].from+' > '+r.map(e=>e.to).join(' > ')));
   runs(by('sheet').filter(e=>e.open),(a,b)=>a.sig===b.sig,20000,3,r=>add('menu-reopened',r,r[0].sig));
   runs(by('sel'),(a,b)=>{const k=s=>s==null?null:JSON.stringify(s);return k(a.sel)===null||k(b.sel)===null||k(a.sel)===k(b.sel)},5000,4,r=>{if(r.some(e=>e.sel==null)&&r.some(e=>e.sel!=null))add('select-deselect',r,JSON.stringify(r.find(e=>e.sel!=null).sel).slice(0,80))});
   for(const t of taps)if(t.dead&&t.el&&t.el.interactive)add('dead-tap-on-control',[t],what(t));
   runs(taps.filter(t=>t.dead),()=>true,6000,2,r=>add('dead-taps',r,'on '+what(r[0])));
   for(const a of acts){const snapped=a.res&&(a.res.snap||a.res.snapped)||/snap/i.test((a.res&&a.res.reason)||'');if(!snapped)continue;
-    const nx=ev.find(e=>e.i>a.i&&e.t-a.t<6000&&(e.type==='undo'||(e.type==='act'&&akey(e)===akey(a))));if(nx||a.outcome==='modified')add('unexpected-snapping',nx?[a,nx]:[a],a.name+(a.res.reason?': '+a.res.reason:''))}
+    const nx=ev.find(e=>e.i>a.i&&e.t-a.t<6000&&(e.type==='undo'||(e.type==='act'&&akey(e)===akey(a))));if(nx||(a.diff&&a.diff.d>1.5))add('unexpected-snapping',nx?[a,nx]:[a],a.name+(a.res.reason?': '+a.res.reason:''))}
   runs(acts.filter(a=>a.outcome==='rejected'),(a,b)=>(a.res&&a.res.reason)===(b.res&&b.res.reason),30000,2,r=>add('repeated-validation-error',r,r[0].name+': '+((r[0].res&&r[0].res.reason)||'no reason given')));
-  for(const a of acts)if(a.diff&&a.diff.d>0.5)add('requested-vs-actual',[a],a.name+' differs by '+a.diff.d);
+  for(const a of acts)if(a.diff&&a.diff.d>1)add('requested-vs-actual',[a],a.name+' differs by '+a.diff.d);
   for(const c of by('cancel'))add('abandoned-operation',[c],(c.op||'')+' in '+c.tool);
   for(const d of drags)if(d.dead&&d.el&&d.el.interactive&&!d.multi)add('abandoned-operation',[d],'drag on '+what(d)+' changed nothing',1);
   const tools=by('tool');tools.forEach((t,n)=>{const nx=tools[n+1];if(nx&&nx.t-t.t>3000&&!acts.some(a=>a.t>t.t&&a.t<nx.t))add('abandoned-operation',[t,nx],'tool '+t.to+' left without an edit',1)});
-  const slow=acts.filter(a=>a.ms>120);if(slow.length)add('slow-edits',slow,'slowest '+Math.round(Math.max(...slow.map(a=>a.ms)))+' ms');
+  const slow=acts.filter(a=>a.ms>120&&!a.drag);if(slow.length)add('slow-edits',slow,'slowest '+Math.round(Math.max(...slow.map(a=>a.ms)))+' ms');
   const lag=taps.concat(drags).filter(e=>e.lat>300);if(lag.length)add('slow-response',lag,'slowest '+Math.max(...lag.map(e=>e.lat))+' ms');
   return F.sort((a,b)=>a.t0-b.t0);
 }
@@ -2939,8 +2976,8 @@ function status(){
   if(UI.flag)UI.flag.style.display=R.on?'':'none';
 }
 function closeCard(){if(UI.card){UI.card.remove();UI.card=null;doc.removeEventListener('pointerdown',UI.away,true)}}
-function card(html,anchor){
-  closeCard();const c=UI.card=h('div',{'class':'rec-ui rec-card'},html);doc.body.appendChild(c);
+function card(html,anchor,width){
+  closeCard();const c=UI.card=h('div',{'class':'rec-ui rec-card'},html);c.style.width=(width||240)+'px';doc.body.appendChild(c);
   const b=(anchor||UI.btn).getBoundingClientRect(),w=c.offsetWidth;c.style.top=Math.round(b.bottom+8)+'px';c.style.left=Math.round(Math.max(8,Math.min(innerWidth-w-8,b.right-w)))+'px';
   UI.away=e=>{if(!c.contains(e.target)&&e.target!==anchor&&!(anchor||UI.btn).contains(e.target))closeCard()};setTimeout(()=>doc.addEventListener('pointerdown',UI.away,true),0);return c;
 }
@@ -2949,7 +2986,7 @@ function menu(){
   const it=(id,label,off)=>'<button data-m="'+id+'"'+(off?' disabled':'')+'>'+label+'</button>';
   const c=card(it('ref',R.ref?'Change reference image':'Add reference image')+(R.ref?it('show',UI.ref&&UI.ref.style.display!=='none'?'Hide reference image':'Show reference image'):'')+
     (!R.on?it('start','Start recording'):R.paused?it('resume','Resume recording'):it('pause','Pause recording'))+it('flag','Flag an issue',!R.on)+it('finish','Finish and export',!R.on)+(R.on?'':it('replay','Replay a session…')));
-  c.dataset.k='menu';c.style.minWidth='230px';
+  c.dataset.k='menu';
   c.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;closeCard();
     if(m==='ref')UI.file.click();else if(m==='show')UI.ref.style.display=UI.ref.style.display==='none'?'':'none';else if(m==='start')start();else if(m==='pause')pause();else if(m==='resume')resume();
     else if(m==='flag')flagCard();else if(m==='finish')finish();else if(m==='replay')UI.sess.click()});
@@ -2958,8 +2995,7 @@ function menu(){
 function flagCard(){
   const f=flag();if(!f)return;
   const c=card('<div class="rec-h">Flagged at '+f.at+'</div><div class="rec-s">Saved. Add a reason if you like.</div><div class="rec-chips">'+CATS.map((t,i)=>'<button data-c="'+i+'">'+esc(t)+'</button>').join('')+
-    '</div><input type="text" id="rec-note" placeholder="Comment (optional)" autocomplete="off"><button class="go" data-ok="1">Done</button>',UI.flag||UI.btn);
-  c.style.width='340px';c.style.left=Math.max(8,Math.min(innerWidth-348,parseFloat(c.style.left)))+'px';
+    '</div><input type="text" id="rec-note" placeholder="Comment (optional)" autocomplete="off"><button class="go" data-ok="1">Done</button>',UI.flag||UI.btn,340);
   const note=c.querySelector('#rec-note');note.addEventListener('input',()=>{f.comment=note.value});
   c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.ok)return closeCard();const on=!b.classList.contains('on');for(const q of c.querySelectorAll('[data-c]'))q.classList.remove('on');b.classList.toggle('on',on);f.category=on?CATS[+b.dataset.c]:null});
 }
@@ -2989,7 +3025,7 @@ async function refJpeg(){
 function start(){
   if(R.on)return;ui();hook();
   Object.assign(R,{on:true,paused:false,t0:now(),gap:0,ev:[],diag:[],flags:[],shots:[],snaps:[],inputs:{},resp:[],respN:0,wait:new Set(),ptrN:0,done:[],undone:[],deadRun:0,rejRun:0,
-    shotT:-1e9,snapT:0,sinceSnap:0,lastSnap:null,lastDiag:null,sheetSig:null,tool:J.tool,pauses:[],perf:{frames:{n:0,sum:0,max:0,over50:0,over120:0},long:[],acts:{},shots:[]}});
+    shotT:-1e9,snapT:0,sinceSnap:0,lastSnap:null,lastDiag:null,sheetSig:null,selKey:JSON.stringify(selId()),lastToast:null,tool:J.tool,pauses:[],perf:{frames:{n:0,sum:0,max:0,over50:0,over120:0},long:[],acts:{},shots:[]}});
   P.clear();
   R.meta={format:'junction-session/1',build:J.build||null,started:new Date().toISOString(),url:location.origin+location.pathname,userAgent:navigator.userAgent,viewport:{w:innerWidth,h:innerHeight},dpr:devicePixelRatio||1,
     undoDepth:J._undo?J._undo.length:null,seed:J.seed!=null?J.seed:J.D&&J.D.seed!=null?J.D.seed:J.sim&&J.sim.seed!=null?J.sim.seed:null,view0:view(),tool0:J.tool===undefined?null:J.tool,sel0:selId(),initial:design()};
@@ -3069,7 +3105,7 @@ async function finish(){
   const blob=new Blob([zip(files)],{type:'application/zip'}),url=URL.createObjectURL(blob),out=R.last={name,blob,url,files:files.map(f=>f.name),session:m};
   // saved through an ordinary download link; the card keeps the link (and Share, where the browser has it) in case Safari asked first
   const cd=card('<div class="rec-h">Session recorded</div><div class="rec-s">'+clock(m.recordedMs)+' · '+m.counts.acts+' edits · '+m.counts.flags+' flags · '+(blob.size/1048576).toFixed(1)+' MB</div><a class="rec-b go" id="rec-save" href="'+url+'" download="'+name+'">Save '+name+'</a>'+
-    (navigator.canShare?'<button data-x="share">Share…</button>':'')+'<button data-x="close">Close</button>');cd.style.width='300px';
+    (navigator.canShare?'<button data-x="share">Share…</button>':'')+'<button data-x="close">Close</button>',null,300);
   cd.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.x;if(k==='close')closeCard();else if(k==='share'){const f=new File([blob],name,{type:'application/zip'});if(navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{})}});
   try{cd.querySelector('#rec-save').click()}catch(e){}
   return out;
