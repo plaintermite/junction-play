@@ -48,7 +48,7 @@ input,select{font:inherit;color:inherit}
 <button class="tb" data-tool="marks"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 12l8-8M12 20l8-8"/></svg>Intersection Marking</button>
 <button class="tb" data-tool="tm"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>Traffic Manager</button></div>
 <div id="toast"></div>
-<script>const J_BUILD={"version": "core-0.1", "commit": "776191b", "built": "2026-12-31T05:01:19Z"};</script>
+<script>const J_BUILD={"version": "core-0.1", "commit": "caba9bc", "built": "2026-12-31T05:04:30Z"};</script>
 <script>/* 00_math.js */
 /* ---------- Junction: maths and polyline helpers (world units are metres, y points down) ---------- */
 const {PI,sin,cos,tan,atan2,sqrt,abs,min,max,floor,ceil,round,hypot,acos}=Math;
@@ -1777,7 +1777,7 @@ const profAt=(S,s)=>S.prof(clamp(s,S.s0,S.s1));
 // lateral position of an anchor's boundary (or lane centre) at station s
 function dOf(S,a,s){const q=profAt(S,s).find(x=>x.k===a.k);if(!q)return a.hd==null?null:a.hd;return a.lane?(q.d0+q.d1)/2:a.side?q.d1:q.d0}
 // a point of the section at any station: beyond its clear range the line is carried straight on (into the junction area)
-function secPt(S,s,d){const c=clamp(s,S.s0,S.s1),p=S.at(c,d);if(c===s)return p;const t=S.dirAt(c);return[p[0]+t[0]*(s-c),p[1]+t[1]*(s-c)]}
+function secPt(S,s,d){const c=clamp(s,S.s0,S.s1),p=(S.pt||S.at)(c,d);if(c===s)return p;const t=S.dirAt(c);return[p[0]+t[0]*(s-c),p[1]+t[1]*(s-c)]}
 MARKS.pt=function(G,a,ex){
   if(!a)return null;
   if(a.mx){const A=MARKS.geo[a.mx[0]],B=MARKS.geo[a.mx[1]];if(!A||!B||!A.pl||!B.pl)return null;const X=polyX(A.pl,cumLen(A.pl),B.pl,cumLen(B.pl))[a.n||0];if(!X)return null;const q=polyAt(A.pl,cumLen(A.pl),X[0]);return{p:[q[0],q[1]],t:[q[2],q[3]],mx:1}}
@@ -1794,8 +1794,10 @@ function laneRow(S,end,along){const s=stn(S,{end,along});return profAt(S,s).filt
 MARKS.anchors=function(){
   const G=J.G,c=MARKS.ctx,o=[];if(!c||!G)return o;const sym=MARKS.mode==='sym',row=sym?laneRow:rowAt,al=sym?6:0;
   if(c.node){for(const id in G.secs){const S=G.secs[id];if(S.sec.a===c.node)o.push(...row(S,'a',al));if(S.sec.b===c.node)o.push(...row(S,'b',al))}}
-  else if(c.sec&&G.secs[c.sec]){const S=G.secs[c.sec],len=S.s1-S.s0;o.push(...row(S,'a',min(al,len/2)),...row(S,'b',min(al,len/2)));
-    if(c.s!=null&&c.s-S.s0>3&&S.s1-c.s>3){const nearA=c.s-S.s0<S.s1-c.s;o.push(...row(S,nearA?'a':'b',nearA?c.s-S.s0:S.s1-c.s).map(q=>(q.mid=1,q)))}}
+  else if(c.sec&&G.secs[c.sec]){const S=G.secs[c.sec],len=S.s1-S.s0;o.push(...row(S,'a',min(al,len/2)),...row(S,'b',min(al,len/2)))}
+  // rows across a section at the stations that were tapped (the last three), for boxes, mid-block crossings and lines along the road
+  if(!sym)for(const r of c.rows||[]){const S=G.secs[r.sec];if(!S||r.s-S.s0<1||S.s1-r.s<1)continue;const nearA=S.sec.a===c.node||(S.sec.b!==c.node&&r.s-S.s0<S.s1-r.s),al2=nearA?r.s-S.s0:S.s1-r.s;
+    o.push(...rowAt(S,nearA?'a':'b',J.snap===false?al2:Math.round(al2*2)/2).map(q=>(q.mid=1,q)))}
   if(!sym){const L=marks().filter(m=>m.type==='line'&&MARKS.geo[m.id]);       // crossings of existing line markings
     for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=MARKS.geo[L[i].id].pl,B=MARKS.geo[L[j].id].pl;polyX(A,cumLen(A),B,cumLen(B)).forEach((x,n)=>{const q=polyAt(A,cumLen(A),x[0]);o.push({a:{mx:[L[i].id,L[j].id],n},p:[q[0],q[1]],mx:1})})}}
   return o;
@@ -1892,7 +1894,7 @@ MARKS.draw=function(){MARKS.solve();const L=J.layer&&J.layer('L-mark');if(!L)ret
 
 /* ---------- editing ---------- */
 const sel=()=>J.sel&&J.sel.kind==='mark'?markOf(J.sel.id):null;
-function refresh(){if(J.tool!=='marks')return;panel();if(J.redrawOverlay)J.redrawOverlay();else if(J.redraw)J.redraw()}
+function refresh(){if(J.tool!=='marks')return;panel();J.overlay()}
 function select(id){MARKS.hsel=-1;MARKS.pend=[];J.select(id?{kind:'mark',id}:null);refresh()}
 function create(m){let id;const res=J.act('mark.add',{type:m.type,st:m.st,anchors:cp(m.a)},D=>{D.marks=D.marks||[];id=m.id='m'+(D.uid++);D.marks.push(m);return{ok:true,actual:{id}}});
   if(res&&res.ok===false)return null;MARKS.pend=[];if(!MARKS.geo[id]){J.ui.toast('That marking has no shape here');}select(id);return id}
@@ -1910,7 +1912,11 @@ function hitMark(w,tol){let best=null,bd=tol;const L=marks();
     if(g.pl)d=polyProj(g.pl,cumLen(g.pl),w).dist-(m.w||0.2)/2;else if(g.sym)d=dist(w,g.p)-1.2*(m.sc||1);else if(g.poly)d=pip(w,g.poly)?(m.type==='fill'?tol*0.5:0):1e9;
     if(d<bd){bd=d;best=m}}
   return best}
-function setCtx(pk){MARKS.pend=[];MARKS.hsel=-1;MARKS.ctx=pk.node?{node:pk.node.id||pk.node}:{sec:pk.sec.id||pk.sec,s:pk.s};if(sel())J.select(null);refresh()}
+function setCtx(pk){MARKS.hsel=-1;const c=MARKS.ctx,G=J.G;if(sel())J.select(null);
+  if(pk.node){MARKS.pend=[];MARKS.ctx={node:pk.node,rows:[]}}
+  else{const S=G.secs[pk.sec],mine=c&&(c.sec===pk.sec||c.node&&(S.sec.a===c.node||S.sec.b===c.node));
+    if(mine){c.rows.push({sec:pk.sec,s:pk.s});if(c.rows.length>3)c.rows.shift()}else{MARKS.pend=[];MARKS.ctx={sec:pk.sec,rows:[{sec:pk.sec,s:pk.s}]}}}
+  refresh()}
 // one property of the selected marking
 MARKS.set=function(key,val){const m=sel();if(!m)return;const was=m[key];J.act('mark.set',{id:m.id,key,from:was===undefined?null:cp(was),to:val},D=>{const x=D.marks.find(q=>q.id===m.id);if(val===null||val===undefined)delete x[key];else x[key]=val;return{ok:true}});refresh()};
 MARKS.nudge=function(key,step,lo,hi,def){const m=sel();if(!m)return;MARKS.set(key,n2(clamp((m[key]!=null?m[key]:def)+step,lo,hi)))};
@@ -2127,14 +2133,14 @@ NET.build=function(D,G){
   // crossings (Intersection Marking): each end joins the nearest footpath, path or other crossing end
   let X=[];try{if(typeof MARKS!=='undefined'&&MARKS.crossings)X=MARKS.crossings(G)||[]}catch(err){N.issues.push('Crossings could not be read: '+err.message)}
   const xn=[];
-  for(const x of X){const pts=(x.pts&&x.pts.length>1?x.pts:x.a&&x.b?[x.a,x.b]:null);if(!pts)continue;const reach=max(4,(x.w||0)/2+2.5);
+  for(const x of X){const pts=(x.pts&&x.pts.length>1?x.pts:x.a&&x.b?[x.a,x.b]:null);if(!pts)continue;const xw=x.w||x.width||3,reach=max(4,xw/2+2.5);
     const end=p=>{let be=null,bd=reach,bs=0;for(const e of P.edges){if(e.kind==='cross')continue;const q=polyProj(e.pts,e.cum,p);if(q.dist<bd){bd=q.dist;be=e;bs=q.s}}
       for(const o of xn)if(dist(o.p,p)<min(bd,3))return o;
       const n=pn(p,null);xn.push(n);
       if(be){let m;if(bs<0.4)m=be.a;else if(bs>be.len-0.4)m=be.b;else{m=pn(polyAt(be.pts,be.cum,bs),null);const b=be.b,full=be.pts,cm=be.cum,ln=be.len;be.pts=cut(full,cm,0,bs);be.b=m;seg(be);pe(be.kind,m,b,cut(full,cm,bs,ln),{w:be.w,sec:be.sec})}
         if(dist(m.p,p)>0.05)pe('link',m,n,[m.p,n.p]);else return m}else n.loose=1;
       return n};
-    const a=end(pts[0]),b=end(pts[pts.length-1]);const e=pe('cross',a,b,pts.map(p=>[p[0],p[1]]),{w:x.w||3,x});N.crossings.push(e);
+    const a=end(pts[0]),b=end(pts[pts.length-1]);const e=pe('cross',a,b,pts.map(p=>[p[0],p[1]]),{w:xw,x});N.crossings.push(e);if(x.node&&x.sec&&N.nodes[x.node]&&N.nodes[x.node].deg>2)e.ctl={node:x.node,sec:x.sec};
     if(a.loose||b.loose)N.issues.push('A crossing does not reach a footpath at one end.');
     // the lanes it lies across, and the junction that governs it
     for(const s of L.concat(N.conns)){const q=polyX(s.pts,s.cum,e.pts,e.cum);if(q.length){s.xings.push({e,s:q[0][0],se:q[0][1]});
@@ -2176,6 +2182,378 @@ NET.phases=function(nd){
   return ph;
 };
 window.NET=NET;
+})();
+
+</script>
+<script>/* 55_sim.js */
+/* ---------- Junction core: light traffic simulation ----------
+   Everything that moves follows J.N (50_net.js) and nothing else: a vehicle is a type, a route of lanes and connections, a position and
+   a speed. Speed = the least of the limit, the curve ahead, the gap to the vehicle in front and any line it must wait at (a signal, a
+   sign, a full exit, a crossing in use, a conflicting movement). People walk the walking graph and use crossings.
+   SIM.play() pause() toggle() speed(1|2|4) clear() restart() demand('low'|'med'|'high') demandFor(node,x) issues() state()
+   After an edit the traffic is fitted to the new net where it can be and dropped where it cannot. Nothing here blocks editing. */
+if(typeof VT==='undefined')window.VT={car:{cls:'car',len:4.4,w:1.9,acc:2.2,vmax:30},amb:{cls:'car',len:5.6,w:2.1,acc:2.4,vmax:30},truck:{cls:'truck',len:9,w:2.5,acc:1.1,vmax:22},
+  bus:{cls:'bus',len:11.5,w:2.5,acc:1.2,vmax:20},bike:{cls:'bike',len:1.8,w:0.7,acc:1,vmax:5.8},tram:{cls:'tram',len:23,w:2.5,acc:1,vmax:16}};
+if(typeof CARCOL==='undefined')window.CARCOL=['#EDB952','#E67661','#7CB7C6','#FCF9EC','#DC9575','#789AB0','#F8F3E4','#9BC0AF','#C3836D'];
+(function(){
+const RATE={low:180,med:420,high:780},PEDRATE={low:60,med:140,high:260},LEVELN={low:'Low',med:'Medium',high:'High'};      // vehicles an hour per approach; people an hour per footpath end
+const MIX=[['car',0.8],['truck',0.05],['bus',0.04],['bike',0.11]],TP={S:3,L:2,R:1,U:0},YEL=3,ALLRED=1.5,BRAKE=3;
+const SIM={playing:false,k:1,t:0,seed:7,veh:[],peds:[],sig:{},uid:1,done:0,pend:{},_acc:0,_last:0,_els:new Map(),_pels:new Map(),_told:''};
+let R=rng(SIM.seed);
+const N=()=>J.N,dem=()=>(J.D&&J.D.tm&&J.D.tm.demand)||{};
+SIM.level=()=>dem().level||'med';
+SIM.state=()=>({playing:SIM.playing,speed:SIM.k,level:SIM.level(),levelName:LEVELN[SIM.level()],t:SIM.t,vehicles:SIM.veh.length,people:SIM.peds.length,arrived:SIM.done,issues:SIM.issues()});
+SIM.issues=()=>(N()&&N().issues||[]).slice();
+const tell=()=>{J.emit('sim',SIM.state());const b=$('b-speed'),d=$('b-demand'),p=$('b-play');if(b)b.textContent=SIM.k+'×';if(d)d.textContent=LEVELN[SIM.level()];
+  if(p){p.classList.toggle('on',SIM.playing);p.innerHTML='<svg viewBox="0 0 24 24"><path d="'+(SIM.playing?'M7 5h4v14H7zM14 5h4v14h-4z':'M7 5l12 7-12 7z')+'"/></svg>'}};
+SIM.play=()=>{SIM.playing=true;SIM._last=0;const is=SIM.issues().join(' ');if(is&&is!==SIM._told){SIM._told=is;J.ui.toast(is)}tell()};
+SIM.pause=()=>{SIM.playing=false;tell()};
+SIM.toggle=()=>SIM.playing?SIM.pause():SIM.play();
+SIM.speed=k=>{SIM.k=k===undefined?(SIM.k===1?2:SIM.k===2?4:1):[1,2,4].indexOf(+k)>=0?+k:1;tell();return SIM.k};
+SIM.clear=()=>{SIM.veh=[];SIM.peds=[];SIM.pend={};draw();tell()};
+SIM.restart=()=>{SIM.clear();SIM.t=0;SIM.done=0;SIM.sig={};SIM.uid=1;R=rng(SIM.seed);SIM._told='';tell()};
+SIM.demand=l=>{const order=['low','med','high'];if(l===undefined)l=order[(order.indexOf(SIM.level())+1)%3];if(l==='medium')l='med';if(!RATE[l])return;
+  J.act('tm.demand',{level:l},D=>{D.tm=D.tm||{};D.tm.demand=D.tm.demand||{};D.tm.demand.level=l;return{ok:true}});tell();return l};
+SIM.demandFor=(node,x)=>{J.act('tm.demandFor',{node,x},D=>{D.tm=D.tm||{};const d=D.tm.demand=D.tm.demand||{};d.per=d.per||{};d.per[node]=clamp(+x,0,3);return{ok:true}});tell()};
+SIM.demandOf=node=>{const p=dem().per;return p&&p[node]!=null?p[node]:1};
+
+/* ---- signals: each signalised junction runs its phases, with amber and an all-red between them ---- */
+function sigOf(nd){let s=SIM.sig[nd.id];const ph=NET.phases(nd);if(!s||s.i>=ph.length)s=SIM.sig[nd.id]={i:0,t:0,st:'g'};s.ph=ph;return s}
+function sigStep(dt){const n=N();if(!n)return;for(const id in n.nodes){const nd=n.nodes[id];if(nd.ctrl!=='signals')continue;const s=sigOf(nd);if(!s.ph.length)continue;s.t+=dt;
+  const lim=s.st==='g'?max(4,s.ph[s.i].t||16):s.st==='y'?YEL:ALLRED;if(s.t>=lim){s.t=0;if(s.st==='g')s.st='y';else if(s.st==='y')s.st='r';else{s.st='g';s.i=(s.i+1)%s.ph.length}}}}
+// what the lanes of one arm see: g, y or r
+SIM.signal=(nd,sec)=>{const s=sigOf(nd);if(!s.ph.length)return'g';const on=s.ph[s.i].g.indexOf(sec)>=0;return!on||s.st==='r'?'r':s.st};
+// may people start over a crossing governed by this junction? (the arm they cross is held at red, with time left to get over)
+const walkOK=(nd,sec,len)=>{const s=sigOf(nd);if(!s.ph.length)return true;if(s.st!=='g'||s.ph[s.i].g.indexOf(sec)>=0)return false;return(s.ph[s.i].t||16)-s.t>len/1.6};
+
+/* ---- vehicles ---- */
+const segOf=v=>v.route[v.ri];
+function spawnVeh(en){
+  const n=N(),u=R();let type='car',a=0;for(const[t,p]of MIX){a+=p;if(u<a){type=t;break}}
+  const T=VT[type],cls=T.cls,starts=en.lanes.filter(l=>l.allow[cls]);if(!starts.length)return false;
+  const exits=n.exits.filter(x=>x.node!==en.node&&x.lanes.some(l=>l.allow[cls]));if(!exits.length)return false;
+  // a destination this vehicle can reach (tried in a random order)
+  let route=null;const order=exits.map(x=>[R(),x]).sort((p,q)=>p[0]-q[0]);for(const[,x]of order){route=NET.route(n,starts,x.node,cls,R);if(route)break}
+  if(!route)return false;
+  const first=route[0];for(const o of SIM.veh)if(segOf(o)===first&&o.s-o.len<T.len+3)return false;      // no room yet: it waits outside the map
+  SIM.veh.push({id:SIM.uid++,type,cls,len:T.len,w:T.w,acc:T.acc,vmax:T.vmax*(0.92+R()*0.16),col:CARCOL[floor(R()*CARCOL.length)],route,ri:0,s:min(T.len,first.len*0.5),v:min(first.speed,T.vmax)*0.8,
+    lat:[0,0],wait:0,stuck:0,from:en.node});return true;
+}
+// distance from the front of v to the front of the first vehicle ahead along its route, less that vehicle's length
+function leader(v,reach){
+  let best=1e9,lv=0,base=-v.s;
+  for(let i=v.ri;i<v.route.length&&base<reach;i++){const sg=v.route[i];
+    // (a lane change: the next lane is beside this one, not after it)
+    if(i>v.ri&&sg.kind==='lane'&&v.route[i-1].kind==='lane')break;
+    for(const o of sg.veh){if(o===v)continue;if(i===v.ri&&(o.s<v.s||(o.s===v.s&&o.id>v.id)))continue;const g=base+o.s-o.len;if(g<best){best=g;lv=o.v}}
+    if(best<1e8)break;base+=sg.len}
+  return[best,lv];
+}
+function yields(a,o){
+  const n=N(),nd=n.nodes[a.node],rk=c=>{if(c.how==='merge')return 0;if(!nd)return 1;const A=nd.arms[c.from.sec],s=A&&nd.ctrl!=='signals'&&nd.ctrl!=='none'?A.sign:'';return s==='stop'||s==='give'?0:1};
+  const ra=rk(a),ro=rk(o);if(ra!==ro)return ra<ro;if(TP[a.turn]!==TP[o.turn])return TP[a.turn]<TP[o.turn];
+  const da=unit(sub(a.pts[min(1,a.pts.length-1)],a.pts[0])),dz=unit(sub(o.pts[min(1,o.pts.length-1)],o.pts[0]));
+  const side=dot(dz,rgt(da));if(abs(side)>0.3)return side<0;return a.id>o.id;      // the one coming from my right goes first
+}
+const strict=(a,o)=>{const n=N(),nd=n.nodes[a.node];if(!nd||nd.ctrl==='none'||nd.ctrl==='signals')return a.how==='merge'&&o.how!=='merge';const s=c=>{const A=nd.arms[c.from.sec];return A&&(A.sign==='stop'||A.sign==='give')?0:1};return s(a)<s(o)};
+// may v, d metres short of the end of its lane, start along connection c? Returns '' or the reason it must wait
+function mayEnter(v,c,d){
+  const n=N(),nd=n.nodes[c.node],arm=nd&&nd.arms[c.from.sec];
+  if(nd&&nd.ctrl==='signals'&&c.how==='junction'){const s=SIM.signal(nd,c.from.sec);if(s==='r')return'signal';if(s==='y'&&d>v.v*v.v/(2*3.5)+0.5)return'signal'}
+  if(nd&&nd.ctrl!=='signals'&&nd.ctrl!=='none'&&arm&&arm.sign==='stop'&&!v.stopped)return'stop';
+  if(nd&&c.how==='junction'&&!nd.rule.block&&c.to.len>v.len+4){let free=1e9;for(const o of c.to.veh)if(o.v<2)free=min(free,o.s-o.len);
+    for(const k of c.to.inn)for(const o of k.veh)if(o!==v)free-=o.len+2;if(free<v.len+1.5)return'block'}
+  const sp=max(v.v,3),tClear=x=>(d+x+v.len+1)/sp;
+  for(const cf of c.conf){const o=cf.o;
+    for(const u of o.veh){if(u.s-u.len>cf.so+1)continue;if(cf.merge&&u.s-u.len>o.len-1)continue;return'yield'}      // someone is on it and has not passed the point
+    if(!yields(c,o))continue;const st=strict(c,o);
+    for(const u of o.from.veh){if(u.route[u.ri+1]!==o)continue;const du=o.from.len-u.s;if(u.held==='signal'||u.held==='block'||u.held==='stop'&&du>3)continue;
+      if(u.v<0.5&&du<6){if(!st&&v.wait>2+(v.id%7)*0.6&&(u.wait<v.wait||u.id>v.id))continue;if(st&&u.held)continue;return'yield'}
+      const tu=(du+cf.so)/max(u.v,2.5);if(tu<tClear(cf.s)+1.5&&du<70)return'yield'}}
+  return'';
+}
+// a crossing ahead that is in use (or about to be): the distance at which to stop, or 1e9
+function crossingAhead(v,sg,base){
+  let best=1e9;for(const x of sg.xings){const g=base+x.s;if(g<-0.5)continue;const e=x.e,signal=e.ctl&&N().nodes[e.ctl.node]&&N().nodes[e.ctl.node].ctrl==='signals';
+    const used=e.n>0||(!signal&&e.wait>0&&g-3>v.v*v.v/(2*BRAKE));if(used)best=min(best,g-3)}
+  return best;
+}
+function stepVeh(v,dt){
+  const sg=segOf(v),T=v,rem=sg.len-v.s,nx=v.route[v.ri+1];let v0=min(v.vmax,sg.speed),bar=1e9;v.held='';
+  if(nx){
+    if(nx.kind==='lane'&&sg.kind==='lane'){      // change to the lane beside this one, when there is a gap in it
+      const p=polyAt(sg.pts,sg.cum,v.s),q=polyProj(nx.pts,nx.cum,[p[0],p[1]]);let ok=v.s>min(8,sg.len*0.15)&&q.dist<8;
+      if(ok)for(const o of nx.veh){const g=o.s-o.len-q.s,h=q.s-v.len-o.s;if(o.s>=q.s?g<1.5+v.v*0.4:h<1.5+o.v*0.7){ok=false;break}}
+      if(ok){const z=polyAt(nx.pts,nx.cum,q.s);v.lat=add(v.lat,[p[0]-z[0],p[1]-z[1]]);v.ri++;v.s=q.s;sg.veh.splice(sg.veh.indexOf(v),1);nx.veh.push(v);return stepVeh(v,dt)}
+      bar=min(bar,max(rem-5,sg.len*0.5-v.s));v0=min(v0,max(3,v.v*0.9));v.held='change';
+    }else if(nx.kind==='conn'){
+      v0=min(v0,sqrt(nx.speed*nx.speed+2*1.6*rem));
+      if(rem<max(9,v.v*v.v/(2*2)+6)&&(nx.conf.length||nx.how==='junction')){
+        if(rem<3&&v.v<0.3)v.stopped=1;const why=v.go===nx&&rem<1.5?'':mayEnter(v,nx,rem);
+        if(why){bar=min(bar,rem-0.6);v.held=why;v.go=null}else v.go=nx}
+      bar=min(bar,crossingAhead(v,nx,rem));
+    }else if(sg.kind==='conn')v0=min(v0,sqrt(nx.speed*nx.speed+2*1.6*rem)),bar=min(bar,crossingAhead(v,nx,rem));
+  }
+  bar=min(bar,crossingAhead(v,sg,-v.s));
+  if(sg.kind==='conn'&&v.stuck<7)for(const cf of sg.conf){const dm=cf.s-v.s;if(dm<0.5)continue;      // inside the junction: whoever is nearer the point goes first
+    for(const u of cf.o.veh){if(u.s-u.len>cf.so+1)continue;const du=cf.so-u.s;if(du<dm||(du===dm&&u.id<v.id)){bar=min(bar,dm-(cf.merge?v.len*0.3+2:2.2));break}}}
+  const[gap,lv]=leader(v,60),A=T.acc,idm=(g,dv,s0)=>{const ss=s0+max(0,v.v*1.1+v.v*dv/(2*sqrt(A*BRAKE)));return 1-pow4(v.v/max(0.1,v0))-(ss/max(0.05,g))*(ss/max(0.05,g))};
+  let a=A*(1-pow4(v.v/max(0.1,v0)));if(gap<1e8)a=min(a,A*idm(gap,v.v-lv,v.cls==='bike'?1:2));if(bar<1e8)a=min(a,A*idm(max(0.01,bar),v.v,0.4));
+  a=max(a,-7);v.v=max(0,v.v+a*dt);if(bar<0.15&&v.v<1)v.v=0;if(gap<0.3)v.v=min(v.v,max(0,lv-0.5));
+  v.s+=v.v*dt;if(v.v<0.3){v.wait+=dt;if(sg.kind==='conn')v.stuck+=dt}else{v.wait=0;v.stuck=0}
+  const k=Math.exp(-dt*1.6);v.lat=[v.lat[0]*k,v.lat[1]*k];
+  while(v.s>=segOf(v).len){const cur=segOf(v),nxt=v.route[v.ri+1];if(!nxt){v.gone=1;SIM.done++;return}
+    if(nxt.kind==='lane'&&cur.kind==='lane'){v.s=cur.len-0.01;v.v=0;break}      // (still waiting for a gap to change lane)
+    v.s-=cur.len;v.ri++;cur.veh.splice(cur.veh.indexOf(v),1);nxt.veh.push(v);if(nxt.kind==='conn'){v.stopped=0;v.go=null}}
+}
+const pow4=x=>x*x*x*x;
+
+/* ---- people ---- */
+function spawnPed(a){
+  const n=N(),P=n.ped,ok=e=>!(e.kind==='cross'&&e.ctl&&n.nodes[e.ctl.node]&&n.nodes[e.ctl.node].rule.ped===false&&n.nodes[e.ctl.node].ctrl==='signals');
+  const order=P.terms.filter(t=>t!==a).map(t=>[R(),t]).sort((p,q)=>p[0]-q[0]);
+  for(const[,b]of order){const path=NET.walk(n,a,b,ok);if(path){SIM.peds.push({id:SIM.uid++,path,pi:0,s:0,v:1.15+R()*0.4,off:(R()-0.5)*1.1,col:ART.shirt[floor(R()*ART.shirt.length)],waiting:0});return true}}
+  return false;
+}
+function stepPed(p,dt){
+  const h=p.path[p.pi],e=h.e,n=N();
+  if(e.kind==='cross'&&p.s===0&&!p.on){      // at the kerb: wait for the signal, or for the traffic to be able to stop
+    let go=true;const nd=e.ctl&&n.nodes[e.ctl.node];
+    if(nd&&nd.ctrl==='signals')go=walkOK(nd,e.ctl.sec,e.len);
+    else for(const v of SIM.veh){const sg=segOf(v);for(let i=0,base=-v.s;i<2&&go;i++){const s2=v.route[v.ri+i];if(!s2)break;for(const x of s2.xings)if(x.e===e){const g=base+x.s;if(g>-v.len-1&&g<v.v*v.v/(2*BRAKE)+2.5&&v.v>1.2)go=false}base+=s2.len}}
+    if(!go){if(!p.waiting){p.waiting=1;e.wait++}p.t=(p.t||0)+dt;if(p.t<25||nd&&nd.ctrl==='signals')return}
+    if(p.waiting){p.waiting=0;e.wait--}p.t=0;p.on=1;e.n++}
+  p.s+=p.v*dt;
+  if(p.s>=e.len){if(p.on){p.on=0;e.n--}p.s=0;p.pi++;if(p.pi>=p.path.length)p.gone=1}
+}
+
+/* ---- one step ---- */
+SIM.step=function(dt){
+  const n=N();if(!n)return;if(!n._fit)refit();SIM.t+=dt;sigStep(dt);
+  const lv=SIM.level(),rate=RATE[lv]/3600,prate=PEDRATE[lv]/3600;
+  for(const en of n.entries){const m=SIM.demandOf(en.node),key='v'+en.node;if(R()<rate*m*dt)SIM.pend[key]=min(12,(SIM.pend[key]||0)+1);if(SIM.pend[key]>0&&spawnVeh(en))SIM.pend[key]--}
+  for(const t of n.ped.terms)if(R()<prate*SIM.demandOf(t.dn)*dt)spawnPed(t);
+  for(const v of SIM.veh)stepVeh(v,dt);
+  for(const p of SIM.peds)stepPed(p,dt);
+  if(SIM.veh.some(v=>v.gone)){for(const v of SIM.veh)if(v.gone){const sg=segOf(v),i=sg.veh.indexOf(v);if(i>=0)sg.veh.splice(i,1)}SIM.veh=SIM.veh.filter(v=>!v.gone)}
+  if(SIM.peds.some(p=>p.gone))SIM.peds=SIM.peds.filter(p=>!p.gone);
+};
+// after an edit: every vehicle and person is put on the same lanes of the new net, or dropped where they no longer exist
+function refit(){
+  const n=N();if(!n){SIM.veh=[];SIM.peds=[];return}
+  n._fit=1;SIM._ck=null;for(const l of Object.values(n.lanes))l.veh=[];for(const c of n.conns)c.veh=[];
+  const find=s=>s.kind==='lane'?n.lanes[s.id]:n.conn[s.id];
+  SIM.veh=SIM.veh.filter(v=>{const r=v.route.map(find);if(r.some(s=>!s))return false;for(let i=0;i<r.length-1;i++){const a=r[i],b=r[i+1];if(a.kind==='lane'&&b.kind==='lane'?(a.left!==b&&a.right!==b):a.kind==='lane'?a.out.indexOf(b)<0:b!==a.to)return false}
+    v.route=r;v.s=min(v.s,r[v.ri].len-0.01);v.go=null;r[v.ri].veh.push(v);return true});
+  const E={};for(const e of n.ped.edges)E[e.kind+':'+e.a.id+'-'+e.b.id]=e;
+  SIM.peds=SIM.peds.filter(p=>{const path=p.path.map(h=>({e:E[h.e.kind+':'+h.e.a.id+'-'+h.e.b.id],rev:h.rev}));if(path.some(h=>!h.e))return false;p.path=path;p.s=min(p.s,path[p.pi].e.len);if(p.on)path[p.pi].e.n++;if(p.waiting)path[p.pi].e.wait++;return true});
+  const is=SIM.issues().join(' ');if(SIM.playing&&is&&is!==SIM._told){SIM._told=is;J.ui.toast(is)}if(!is)SIM._told='';
+}
+
+/* ---- drawing: bodies are made once and then only moved ---- */
+function rearOf(v){let d=v.len,i=v.ri,s=v.s;while(s<d&&i>0&&!(v.route[i].kind==='lane'&&v.route[i-1].kind==='lane')){d-=s;i--;s=v.route[i].len}const sg=v.route[i];return polyAt(sg.pts,sg.cum,max(0,s-d))}
+function layers(){const L=J.layer('L-dyn');if(!L)return null;if(!L.querySelector('#D-veh')){L.innerHTML='<g id="D-ctl"></g><g id="D-vsh"></g><g id="D-ped"></g><g id="D-veh"></g>';SIM._els.clear();SIM._pels.clear()}return L}
+const NSV='http://www.w3.org/2000/svg';
+function draw(){
+  const L=layers();if(!L)return;const gv=L.querySelector('#D-veh'),gs=L.querySelector('#D-vsh'),gp=L.querySelector('#D-ped'),seen=new Set();
+  for(const v of SIM.veh){let el=SIM._els.get(v.id);if(!el){const b=document.createElementNS(NSV,'g'),s=document.createElementNS(NSV,'g');b.innerHTML=vehBody(v.type,v.col);s.innerHTML=vehShade(v.type);gv.appendChild(b);gs.appendChild(s);el={b,s};SIM._els.set(v.id,el)}
+    seen.add(v.id);const sg=segOf(v),f=polyAt(sg.pts,sg.cum,v.s),r=rearOf(v),dx=f[0]-r[0],dy=f[1]-r[1],ang=(abs(dx)+abs(dy)>0.05?atan2(dy,dx):atan2(f[3],f[2]))*180/PI,x=f[0]+v.lat[0],y=f[1]+v.lat[1];
+    el.b.setAttribute('transform','translate('+x.toFixed(2)+' '+y.toFixed(2)+') rotate('+ang.toFixed(1)+')');el.s.setAttribute('transform','translate('+(x+SH_CAR[0]).toFixed(2)+' '+(y+SH_CAR[1]).toFixed(2)+') rotate('+ang.toFixed(1)+')')}
+  for(const[id,el]of SIM._els)if(!seen.has(id)){el.b.remove();el.s.remove();SIM._els.delete(id)}
+  const ps=new Set();
+  for(const p of SIM.peds){let el=SIM._pels.get(p.id);if(!el){el=document.createElementNS(NSV,'g');el.innerHTML=personArt(p.col);gp.appendChild(el);SIM._pels.set(p.id,el)}
+    ps.add(p.id);const h=p.path[p.pi],e=h.e,q=polyAt(e.pts,e.cum,h.rev?e.len-p.s:p.s),sg=h.rev?-1:1,o=p.off*min(1,(e.w||2)/2.4)*(e.kind==='link'?0.4:1);
+    el.setAttribute('transform','translate('+(q[0]-q[3]*o).toFixed(2)+' '+(q[1]+q[2]*o).toFixed(2)+') rotate('+(atan2(q[3]*sg,q[2]*sg)*180/PI).toFixed(0)+')')}
+  for(const[id,el]of SIM._pels)if(!ps.has(id)){el.remove();SIM._pels.delete(id)}
+  drawCtl(L.querySelector('#D-ctl'));
+}
+// what governs each junction, drawn on the road so it can be seen without opening Traffic Manager: lamps across each lane at a signal,
+// a small sign beside the approach at a stop or give way
+function drawCtl(g){
+  const n=N();let h='',key='';if(n)for(const id in n.nodes){const nd=n.nodes[id];if(nd.deg<3||nd.ctrl==='none')continue;
+    for(const A of Object.values(nd.arms)){if(!A.ins.length)continue;
+      if(nd.ctrl==='signals'){const s=SIM.signal(nd,A.sec),col=s==='g'?ART.lamp.g:s==='y'?ART.lamp.a:ART.lamp.r;key+=id+A.sec+s;
+        for(const l of A.ins){const e=polyAt(l.pts,l.cum,l.len-0.25);h+='<circle cx="'+f2(e[0])+'" cy="'+f2(e[1])+'" r="0.5" fill="'+ART.lamp.off+'"/><circle cx="'+f2(e[0])+'" cy="'+f2(e[1])+'" r="0.34" fill="'+col+'"/>'}}
+      else if(A.sign==='stop'||A.sign==='give'){key+=id+A.sec+A.sign;const l=A.ins[0],e=polyAt(l.pts,l.cum,l.len-0.4),w=l.w/2+0.75,x=e[0]+e[3]*w,y=e[1]-e[2]*w;      // on the kerb to the driver's left
+        h+=A.sign==='stop'?'<g transform="translate('+f2(x)+' '+f2(y)+')"><path d="'+pth(circlePts([0,0],0.62,8).map(p=>[p[0]*cos(PI/8)-p[1]*sin(PI/8),p[0]*sin(PI/8)+p[1]*cos(PI/8)]),1)+'" fill="#C8473C" stroke="#FFFDF5" stroke-width=".1"/></g>'
+          :'<g transform="translate('+f2(x)+' '+f2(y)+')"><path d="M-.62 -.5H.62L0 .62Z" fill="#FFFDF5" stroke="#C8473C" stroke-width=".16" stroke-linejoin="round"/></g>'}}}
+  if(SIM._ck!==key||!g.firstChild&&h){SIM._ck=key;g.innerHTML=h}
+}
+SIM.draw=draw;
+function frame(ts){
+  requestAnimationFrame(frame);if(!SIM.playing||!N()){SIM._last=0;return}
+  const dt=SIM._last?min(0.05,(ts-SIM._last)/1000):0;SIM._last=ts;SIM._acc+=dt*SIM.k;let n=0;
+  try{while(SIM._acc>=0.05&&n++<8){SIM._acc-=0.05;SIM.step(0.05)}if(n>8)SIM._acc=0;draw()}catch(x){SIM.playing=false;tell();J.fail('simulation',x)}
+}
+J.on('rebuild',()=>{try{refit();draw()}catch(x){SIM.veh=[];SIM.peds=[];J.fail('simulation',x)}});
+J.on('draw',()=>{try{draw()}catch(x){}});
+if(typeof requestAnimationFrame!=='undefined')requestAnimationFrame(ts=>{tell();frame(ts)});
+window.SIM=SIM;
+})();
+
+</script>
+<script>/* 60_tm.js */
+/* ---------- Junction core: Traffic Manager ----------
+   The 'tm' tool. It governs behaviour only; what a road is made of belongs to the cross-section editor.
+     tap a junction        its lane connection points appear (filled = arriving lane, ring = departing lane) with every permitted movement
+     tap an arriving lane  then tap departing lanes to permit or remove a movement; the sheet has that lane's turns (left, straight, right, U)
+     the sheet             control (uncontrolled, give way, stop, priority road, signals + phases), U-turns, entering a blocked exit,
+                           pedestrians at signals, reset to automatic. With signs, tap the badge on an approach to put the sign there.
+     tap a section         its speed limit and lane changing; tap one of its lanes for that lane's rules
+     tap a map end         how much traffic arrives there
+   Everything is stored under D.tm (and Sec.speed) through J.act; 50_net.js and 55_sim.js read it from there. */
+(function(){
+const TM={node:null,from:null,sec:null,k:null,end:null};
+const COL=['#2f7d6d','#d0802c','#5a6fc0','#b8518f','#3f9a6a','#c4685c','#7d6bb0','#3d93a8','#9a8a2c','#6c7772'];
+const CTRL=[['none','Uncontrolled'],['give','Give way'],['stop','Stop'],['prio','Priority road'],['signals','Signals']];
+const css='.tm{display:flex;flex-direction:column;gap:8px}.tm-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.tm-h{font-weight:700;margin-right:6px;min-width:92px}'+
+  '.tm-b{min-height:40px;min-width:44px;padding:0 12px;border-radius:11px;background:#fff;border:1px solid var(--line);font-weight:600}.tm-b.on{background:var(--teal);border-color:var(--teal);color:#fff}'+
+  '.tm-b.warn{color:var(--warn)}.tm-v{min-width:72px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}.tm-m{color:var(--mute)}.tm-dot{width:14px;height:14px;border-radius:7px;display:inline-block}';
+const rule=(D,id)=>{D.tm=D.tm||{};D.tm.nodes=D.tm.nodes||{};return D.tm.nodes[id]||(D.tm.nodes[id]={})};
+const srule=(D,id)=>{D.tm=D.tm||{};D.tm.secs=D.tm.secs||{};return D.tm.secs[id]||(D.tm.secs[id]={})};
+const lrule=(D,sec,k)=>{const s=srule(D,sec);s.lanes=s.lanes||{};return s.lanes[k]||(s.lanes[k]={})};
+const nd=()=>TM.node&&J.N&&J.N.nodes[TM.node],conns=()=>J.N?J.N.conns.filter(c=>c.node===TM.node):[];
+const inPt=l=>l.pts[l.pts.length-1],outPt=l=>l.pts[0];
+const lanesIn=()=>{const n=nd();return n?Object.values(n.arms).flatMap(a=>a.ins):[]},lanesOut=()=>{const n=nd();return n?Object.values(n.arms).flatMap(a=>a.outs):[]};
+const colOf=id=>COL[max(0,lanesIn().findIndex(l=>l.id===id))%COL.length];
+const signMode=n=>n.ctrl==='give'||n.ctrl==='stop'||n.ctrl==='prio';
+// where the badge of an approach sits: beside the stop line, a few metres back
+const badgeAt=A=>{const l=A.ins[0],e=polyAt(l.pts,l.cum,max(0,l.len-7)),mid=A.ins.reduce((s,q)=>add(s,polyAt(q.pts,q.cum,max(0,q.len-7))),[0,0]);return[mid[0]/A.ins.length,mid[1]/A.ins.length]};
+TM.pick=(id)=>{TM.node=id;TM.from=null;TM.sec=null;TM.k=null;TM.end=null;J.select(id?{kind:'node',id,tool:'tm'}:null);panel()};
+
+/* ---- the map ---- */
+TM.overlay=function(){
+  const N=J.N;if(!N)return'';let h='';const P=p=>{const s=W2S(p);return f2(s[0])+' '+f2(s[1])},line=(pts,st)=>'<path d="M'+pts.map(P).join('L')+'" fill="none" '+st+'/>';
+  if(!TM.node&&!TM.sec&&!TM.end){      // nothing chosen: a quiet ring on what can be chosen
+    for(const id in N.nodes){const n=N.nodes[id];if(n.deg===2)continue;const s=W2S(n.p);h+='<circle cx="'+f2(s[0])+'" cy="'+f2(s[1])+'" r="'+(n.deg>2?17:11)+'" fill="rgba(47,125,109,.14)" stroke="#2f7d6d" stroke-width="2" stroke-dasharray="5 4"/>'}
+    return h}
+  if(TM.end&&N.nodes[TM.end]){const s=W2S(N.nodes[TM.end].p);h+='<circle cx="'+f2(s[0])+'" cy="'+f2(s[1])+'" r="15" fill="rgba(47,125,109,.3)" stroke="#2f7d6d" stroke-width="3"/>'}
+  if(TM.sec&&J.G&&J.G.secs[TM.sec]){const ls=Object.values(N.lanes).filter(l=>l.sec===TM.sec);
+    for(const l of ls)h+=line(l.pts,'stroke="'+(l.k===TM.k?'#f2c14e':'#2f7d6d')+'" stroke-width="'+(l.k===TM.k?6:3)+'" stroke-linecap="round" opacity="'+(l.k===TM.k?1:.55)+'"')+arrow(l,P);
+    if(TM.k&&!ls.some(l=>l.k===TM.k)){const g=(J.G.lanes||[]).find(l=>l.sec===TM.sec&&l.k===TM.k)||{pts:J.G.secs[TM.sec].edge(TM.k,0)};if(g.pts&&g.pts.length>1)h+=line(g.pts,'stroke="#f2c14e" stroke-width="6" stroke-linecap="round"')}}
+  const n=nd();if(!n)return h;
+  for(const c of conns()){const on=!TM.from||c.from.id===TM.from;h+=line(c.pts,'stroke="'+colOf(c.from.id)+'" stroke-width="'+(on&&TM.from?5:3.5)+'" stroke-linecap="round" opacity="'+(on?0.95:0.22)+'" data-conn="'+c.id+'"')}
+  for(const l of lanesOut()){const s=W2S(outPt(l)),tgt=TM.from&&conns().some(c=>c.from.id===TM.from&&c.to===l);h+='<circle cx="'+f2(s[0])+'" cy="'+f2(s[1])+'" r="11" fill="'+(tgt?colOf(TM.from):'#fff')+'" stroke="'+(TM.from?colOf(TM.from):'#2f3a36')+'" stroke-width="3" data-out="'+l.id+'"/>'}
+  for(const l of lanesIn()){const s=W2S(inPt(l)),sel=l.id===TM.from;h+='<circle cx="'+f2(s[0])+'" cy="'+f2(s[1])+'" r="'+(sel?14:11)+'" fill="'+colOf(l.id)+'" stroke="#fff" stroke-width="'+(sel?4:2.5)+'" data-in="'+l.id+'"/>'}
+  for(const A of Object.values(n.arms)){if(!A.ins.length)continue;const s=W2S(badgeAt(A));let t='',bg='#fff',fg='#2f3a36';
+    if(n.ctrl==='signals'){const ph=NET.phases(n),i=ph.findIndex(p=>p.g.indexOf(A.sec)>=0);t=i>=0?'Phase '+(ph.map((p,j)=>p.g.indexOf(A.sec)>=0?j+1:0).filter(Boolean).join('+')):'No green';if(i<0){bg='#c4685c';fg='#fff'}}
+    else if(signMode(n)){t=A.sign==='stop'?'STOP':A.sign==='give'?'GIVE WAY':n.ctrl==='prio'?'PRIORITY':'no sign';if(A.sign==='stop'){bg='#C8473C';fg='#fff'}else if(A.sign==='give'){bg='#fff';fg='#C8473C'}else if(n.ctrl==='prio'){bg='#f2c14e'}}
+    else continue;
+    const w=t.length*7.2+18;h+='<g data-arm="'+A.sec+'"><rect x="'+f2(s[0]-w/2)+'" y="'+f2(s[1]-13)+'" width="'+f2(w)+'" height="26" rx="13" fill="'+bg+'" stroke="'+(fg==='#fff'?'#fff':fg)+'" stroke-width="2"/><text x="'+f2(s[0])+'" y="'+f2(s[1]+4.5)+'" text-anchor="middle" fill="'+fg+'">'+t+'</text></g>'}
+  return h;
+};
+function arrow(l,P){const m=polyAt(l.pts,l.cum,l.len*0.5),t=[m[2],m[3]],r=rgt(t),p=[m[0],m[1]],a=add(p,mul(t,1.4)),b=add(sub(p,mul(t,0.6)),mul(r,0.9)),c=sub(sub(p,mul(t,0.6)),mul(r,0.9));return'<path d="M'+P(a)+'L'+P(b)+'L'+P(c)+'Z" fill="#fff" stroke="#2f7d6d" stroke-width="1.5"/>'}
+
+TM.tap=function(e){
+  const N=J.N;if(!N)return;const near=(p,r)=>{const s=W2S(p);return hypot(s[0]-e.sx,s[1]-e.sy)<(r||24)},n=nd();
+  if(n){
+    for(const l of lanesIn())if(near(inPt(l))){TM.from=TM.from===l.id?null:l.id;J.overlay();panel();return}
+    if(TM.from)for(const l of lanesOut())if(near(outPt(l))){connect(TM.from,l.id);return}
+    for(const A of Object.values(n.arms))if(A.ins.length&&(signMode(n)||n.ctrl==='signals')&&near(badgeAt(A),30)){armTap(A);return}
+  }
+  // something else: a junction, a map end, a section, or nothing
+  for(const id in N.nodes){const q=N.nodes[id];if(q.deg!==1&&q.deg!==2)continue;if(near(q.p,q.deg===1?30:20)){if(q.deg===1){TM.node=null;TM.from=null;TM.sec=null;TM.k=null;TM.end=id;J.select({kind:'node',id,tool:'tm'});panel()}else TM.pick(id);return}}
+  const pk=e.pick;
+  if(pk&&pk.node&&N.nodes[pk.node]){if(TM.node!==pk.node)TM.pick(pk.node);else if(TM.from){TM.from=null;J.overlay();panel()}return}
+  if(pk&&pk.sec){TM.node=null;TM.from=null;TM.end=null;const same=TM.sec===pk.sec;TM.sec=pk.sec;TM.k=pk.k&&(!same||TM.k!==pk.k)?pk.k:same?null:pk.k;J.select({kind:'sec',id:pk.sec,k:TM.k,tool:'tm'});panel();return}
+  TM.pick(null);
+};
+
+/* ---- edits ---- */
+const pairsNow=()=>conns().map(c=>[c.from.id,c.to.id]);
+function connect(from,to){
+  const node=TM.node,cur=pairsNow(),i=cur.findIndex(q=>q[0]===from&&q[1]===to),a=J.N.lanes[from],b=J.N.lanes[to];
+  J.act('tm.connect',{node,from,to,connect:i<0},D=>{
+    if(i<0&&!Object.keys(a.allow).some(c=>b.allow[c]))return{ok:false,reason:'No vehicle is allowed in both of these lanes'};
+    if(i>=0)cur.splice(i,1);else cur.push([from,to]);rule(D,node).conns=cur;return{ok:true,actual:{connected:i<0,connections:cur.length}}});
+  J.overlay();panel();
+}
+TM.turn=function(t){      // one lane's permission for a whole turn: on or off
+  const node=TM.node,from=TM.from,n=nd();if(!n||!from)return;const mine=conns().filter(c=>c.from.id===from),has=mine.some(c=>c.turn===t);
+  J.act('tm.turn',{node,lane:from,turn:t,allow:!has},D=>{const r=rule(D,node);let cur=pairsNow();
+    if(has)cur=cur.filter(q=>!(q[0]===from&&mine.some(c=>c.turn===t&&c.to.id===q[1])));
+    else{const a=J.N.lanes[from];let added=0;for(const B of Object.values(n.arms)){if(!B.outs.length)continue;const tt=B.sec===a.sec?'U':NET.turnOf(a,B.outs[0]);if(tt!==t)continue;
+        const ok=B.outs.filter(o=>Object.keys(a.allow).some(c=>o.allow[c]));if(!ok.length)continue;const to=t==='L'?ok[0]:t==='S'?ok[min(ok.length-1,n.arms[a.sec].ins.indexOf(a))]:ok[ok.length-1];cur.push([from,to.id]);added++}
+      if(!added)return{ok:false,reason:'There is no '+({L:'left turn',S:'way straight on',R:'right turn',U:'U-turn'})[t]+' from this lane'}}
+    r.conns=cur;return{ok:true}});
+  J.overlay();panel();
+};
+TM.resetConns=()=>{const node=TM.node;J.act('tm.resetConnections',{node},D=>{const r=rule(D,node);delete r.conns;delete r.turns;return{ok:true}});TM.from=null;J.overlay();panel()};
+TM.ctrl=function(c){
+  const node=TM.node,n=nd();if(!n)return;
+  J.act('tm.control',{node,control:c},D=>{const r=rule(D,node);r.ctrl=c;
+    if(c==='give'||c==='stop'||c==='prio'){      // the straightest pair of approaches is the main road; the others carry the sign
+      const arms=Object.values(n.arms).filter(a=>a.ins.length);let best=null,bd=-0.5;for(let i=0;i<arms.length;i++)for(let j=i+1;j<arms.length;j++){const d=-dot(arms[i].dir,arms[j].dir);if(d>bd){bd=d;best=[arms[i].sec,arms[j].sec]}}
+      const had=r.arms&&Object.values(r.arms).some(s=>s==='give'||s==='stop');const o={};
+      for(const a of arms){const minor=had?(r.arms[a.sec]==='give'||r.arms[a.sec]==='stop'):!(best&&best.indexOf(a.sec)>=0);o[a.sec]=minor?(c==='stop'?'stop':'give'):(c==='prio'?'prio':'')}
+      r.arms=o}
+    return{ok:true}});
+  J.overlay();panel();
+};
+function armTap(A){
+  const node=TM.node,n=nd();
+  if(n.ctrl==='signals'){J.ui.toast('Phases are edited in the panel below');return}
+  J.act('tm.sign',{node,approach:A.sec},D=>{const r=rule(D,node);r.arms=r.arms||{};const cur=r.arms[A.sec]||'';
+    r.arms[A.sec]=n.ctrl==='stop'?(cur==='stop'?'':'stop'):n.ctrl==='give'?(cur==='give'?'':'give'):(cur==='prio'||cur===''?'give':cur==='give'?'stop':'prio');return{ok:true,actual:{sign:r.arms[A.sec]}}});
+  J.overlay();panel();
+}
+TM.flag=function(key){const node=TM.node;J.act('tm.'+key,{node},D=>{const r=rule(D,node);if(key==='ped')r.ped=r.ped===false;else r[key]=!r[key];return{ok:true,actual:{[key]:r[key]}}});panel()};
+TM.phase=function(op,i,arg){
+  const node=TM.node,n=nd();if(!n)return;
+  J.act('tm.phase',{node,op,phase:i,arg},D=>{const r=rule(D,node),ph=r.phases=JSON.parse(JSON.stringify(NET.phases(n)));
+    if(op==='add')ph.push({g:[],t:12});else if(op==='del'){if(ph.length<2)return{ok:false,reason:'A signal needs at least one phase'};ph.splice(i,1)}
+    else if(op==='t')ph[i].t=clamp((ph[i].t||16)+arg,5,90);else if(op==='arm'){const k=ph[i].g.indexOf(arg);if(k>=0)ph[i].g.splice(k,1);else ph[i].g.push(arg)}
+    else if(op==='auto')delete r.phases;return{ok:true}});
+  J.overlay();panel();
+};
+TM.speed=function(d){const sec=TM.sec,k=TM.k;J.act('tm.speed',{sec,lane:k,change:d},D=>{
+  if(k&&J.N.lanes[sec+':'+k]){const r=lrule(D,sec,k),v=clamp((r.speed||D.secs[sec].speed||40)+d,10,110);if(v===(D.secs[sec].speed||40))delete r.speed;else r.speed=v;return{ok:true,actual:{speed:v}}}
+  const v=clamp((D.secs[sec].speed||40)+d,10,110);D.secs[sec].speed=v;return{ok:true,actual:{speed:v}}});panel()};
+TM.ban=function(c){const sec=TM.sec,k=TM.k;J.act('tm.restrict',{sec,lane:k,vehicle:c},D=>{const r=lrule(D,sec,k);r.ban=r.ban||{};if(r.ban[c])delete r.ban[c];else r.ban[c]=1;return{ok:true,actual:{banned:!!r.ban[c]}}});J.overlay();panel()};
+TM.lane=function(key){const sec=TM.sec,k=TM.k;J.act('tm.lane.'+key,{sec,lane:k},D=>{const r=lrule(D,sec,k);r[key]=!r[key];return{ok:true,actual:{[key]:!!r[key]}}});J.overlay();panel()};
+TM.nochange=function(){const sec=TM.sec;J.act('tm.laneChanging',{sec},D=>{const r=srule(D,sec);r.nochange=!r.nochange;return{ok:true,actual:{allowed:!r.nochange}}});panel()};
+TM.dem=function(d){const id=TM.end;SIM.demandFor(id,round((SIM.demandOf(id)+d)*4)/4);panel()};
+
+/* ---- the sheet ---- */
+const B=(label,call,on,cls)=>'<button class="tm-b'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+call+'">'+label+'</button>';
+function panel(){
+  const N=J.N;if(J.tool!=='tm'||!N)return;let h='';const n=nd();
+  if(n&&n.deg===2){h='<div class="tm-r"><span class="tm-h">Section boundary</span><span class="tm-m">Tap an arriving lane, then the lanes it may continue into.</span>'+(n.rule.conns?B('Reset to automatic','TM.resetConns()'):'')+'</div>'}
+  else if(n){
+    h+='<div class="tm-r"><span class="tm-h">Junction control</span>'+CTRL.map(c=>B(c[1],"TM.ctrl('"+c[0]+"')",n.ctrl===c[0])).join('')+'</div>';
+    if(signMode(n))h+='<div class="tm-r tm-m">Tap the badge on an approach to change its sign.</div>';
+    if(n.ctrl==='signals'){const ph=NET.phases(n),arms=Object.values(n.arms).filter(a=>a.ins.length),s=SIM.sig[n.id];
+      ph.forEach((p,i)=>{h+='<div class="tm-r"><span class="tm-h">Phase '+(i+1)+'</span>'+arms.map(a=>B(a.name,"TM.phase('arm',"+i+",'"+a.sec+"')",p.g.indexOf(a.sec)>=0)).join('')+
+        B('−',"TM.phase('t',"+i+",-2)")+'<span class="tm-v">'+(p.t||16)+' s</span>'+B('+',"TM.phase('t',"+i+",2)")+B('Remove',"TM.phase('del',"+i+")",0,'warn')+'</div>'});
+      h+='<div class="tm-r"><span class="tm-h"></span>'+B('Add phase',"TM.phase('add')")+(n.rule.phases?B('Automatic phases',"TM.phase('auto')"):'')+B('Pedestrians cross on red',"TM.flag('ped')",n.rule.ped!==false)+'</div>'}
+    h+='<div class="tm-r"><span class="tm-h">Rules</span>'+B('U-turns',"TM.flag('uturn')",!!n.rule.uturn)+B('Enter when the exit is blocked',"TM.flag('block')",!!n.rule.block)+
+      (n.rule.conns?B('Reset connections','TM.resetConns()'):'<span class="tm-m">Connections are automatic</span>')+'</div>';
+    if(TM.from){const mine=conns().filter(c=>c.from.id===TM.from),T=[['L','Left'],['S','Straight'],['R','Right'],['U','U-turn']];
+      h+='<div class="tm-r"><span class="tm-h"><span class="tm-dot" style="background:'+colOf(TM.from)+'"></span> This lane</span>'+T.map(t=>B(t[1],"TM.turn('"+t[0]+"')",mine.some(c=>c.turn===t[0]))).join('')+'<span class="tm-m">or tap the lanes it may enter</span></div>'}
+    else h+='<div class="tm-r tm-m">Tap an arriving lane (filled dot) to set where it may go.</div>';
+  }else if(TM.end&&N.nodes[TM.end]){const x=SIM.demandOf(TM.end);
+    h='<div class="tm-r"><span class="tm-h">'+(N.nodes[TM.end].name||'Approach')+' traffic</span>'+B('−','TM.dem(-0.25)')+'<span class="tm-v">'+round(x*100)+'%</span>'+B('+','TM.dem(0.25)')+'<span class="tm-m">of the '+SIM.state().levelName.toLowerCase()+' demand</span></div>'}
+  else if(TM.sec&&J.D.secs[TM.sec]){const sec=J.D.secs[TM.sec],sr=NET.secRule(J.D,TM.sec),st=sec.xs.find(s=>s.k===TM.k),ln=N.lanes[TM.sec+':'+TM.k],r=TM.k?NET.laneRule(J.D,TM.sec,TM.k):{};
+    const tn=st&&typeof M!=='undefined'&&M.TYPES[st.t]?M.TYPES[st.t].n:'';
+    h='<div class="tm-r"><span class="tm-h">'+(ln?tn+' speed':'Speed limit')+'</span>'+B('−','TM.speed(-10)')+'<span class="tm-v">'+((ln&&r.speed)||sec.speed||40)+' km/h</span>'+B('+','TM.speed(10)')+
+      (ln?'':B('Lane changing',"TM.nochange()",!sr.nochange))+'</div>';
+    if(ln){const base={lane:['car','truck','bus','bike'],bus:['bus','bike'],bike:['bike']}[ln.t]||['car','truck','bus','bike'],nm={car:'Cars',truck:'Trucks',bus:'Buses',bike:'Bicycles'};
+      h+='<div class="tm-r"><span class="tm-h">May use it</span>'+base.map(c=>B(nm[c],"TM.ban('"+c+"')",!(r.ban&&r.ban[c]))).join('')+B('Reverse direction',"TM.lane('rev')",!!r.rev)+'</div>'}
+    else if(st&&st.t==='park')h+='<div class="tm-r"><span class="tm-h">Parking</span>'+B('Parking permitted',"TM.lane('nopark')",!r.nopark)+'</div>';
+    else if(!TM.k||!st)h+='<div class="tm-r tm-m">Tap a lane of this section for its own rules.</div>';
+    else h+='<div class="tm-r tm-m">'+tn+' has no traffic rules.</div>'}
+  J.ui.sheet(h?'<div class="tm">'+h+'</div>':null);
+}
+TM.panel=panel;
+TM.enter=()=>{if(!document.getElementById('tm-css')){const s=document.createElement('style');s.id='tm-css';s.textContent=css;document.head.appendChild(s)}TM.node=TM.from=TM.sec=TM.k=TM.end=null;panel()};
+TM.exit=()=>{TM.node=TM.from=TM.sec=TM.k=TM.end=null};
+TM.label='Traffic Manager';
+J.tools.tm=TM;
+// what was chosen may be gone after an edit, an undo or a load
+J.on('rebuild',()=>{if(J.tool!=='tm')return;const N=J.N;if(TM.node&&!(N&&N.nodes[TM.node])){TM.node=null;TM.from=null}if(TM.from&&!(N&&N.lanes[TM.from]))TM.from=null;if(TM.sec&&!J.D.secs[TM.sec]){TM.sec=null;TM.k=null}if(TM.end&&!(N&&N.nodes[TM.end]))TM.end=null;panel()});
+// the top bar's simulation buttons (left alone if something else already answers them)
+J.on('start',()=>{const w=(id,fn)=>{const b=$(id);if(b&&!b.onclick)b.onclick=fn};w('b-play',()=>SIM.toggle());w('b-speed',()=>SIM.speed());w('b-demand',()=>SIM.demand());w('b-clear',()=>SIM.clear());w('b-restart',()=>SIM.restart())});
+window.TM=TM;
 })();
 
 </script>
@@ -2255,6 +2633,543 @@ function start(){
   let last=performance.now();const frame=t=>{const dt=min(0.05,max(0,(t-last)/1000));last=t;J.emit('frame',{dt,t});requestAnimationFrame(frame)};requestAnimationFrame(frame);
 }
 window.addEventListener('load',start);
+
+</script>
+<script>/* 90_rec.js */
+/* ---------- Junction core: session recording, diagnostics, export and replay ----------
+   A playtest recorder for the development loop: the player rebuilds a reference picture, the recorder keeps what was tried, what the
+   game did with it and where it went wrong, and exports one ZIP that a developer can read and replay.
+
+   It knows nothing about roads. It listens to the app's events (act, sel, tool, view, toast, error), to raw pointer input on the
+   document, and wraps a few J functions (undo, redo, drag().cancel, ui.sheet). While not recording it holds no listeners on the
+   document and its J handlers return on their first line. Nothing is sent anywhere: the ZIP is made in the page and saved by Safari.
+
+   Parts, in this order:  timeline · hooks · diagnostics · friction · screenshots · flags · interface · ZIP and export · replay.
+   Public: REC.start() pause() resume() flag(category,comment) finish() -> Promise<{name,blob,files}>, REC.setRef(file),
+           REC.capture() -> Promise<Blob>, REC.replay.{open(file), load(session), play(), pause(), step(), toFlag(n), setSpeed(x),
+           apply(item), result()}, REC.zip(files) / REC.unzip(bytes). */
+const REC=(()=>{
+const R={on:false,paused:false,ev:[],diag:[],flags:[],shots:[],snaps:[],ref:null,meta:null,inputs:{}};
+if(typeof document==='undefined'||typeof J==='undefined')return R;
+const doc=document,SVGNS='http://www.w3.org/2000/svg',now=()=>performance.now();
+const r1=x=>Math.round(x*10)/10,r3=x=>Math.round(x*1000)/1000,pad=(n,w)=>String(n).padStart(w||3,'0');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const h=(tag,attrs,html)=>{const e=doc.createElement(tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);if(html!=null)e.innerHTML=html;return e};
+const sleep=ms=>new Promise(ok=>setTimeout(ok,ms)),frame=()=>new Promise(ok=>requestAnimationFrame(()=>ok()));
+const clock=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+pad(s%60,2)};
+const live=()=>R.on&&!R.paused;
+const T=()=>Math.round(now()-R.t0-R.gap);                    // session time in ms, pauses taken out
+const inGame=el=>!(el&&el.closest&&el.closest('.rec-ui'));   // the recorder's own controls are not part of the game
+const s2w=p=>{try{const f=typeof S2W==='function'?S2W:J.S2W;if(f){const w=f(p);return[r3(w[0]),r3(w[1])]}}catch(e){}return null};
+const w2s=p=>{try{const f=typeof W2S==='function'?W2S:J.W2S;if(f)return f(p)}catch(e){}return null};
+const view=()=>J.view?{k:r3(J.view.k),x:r3(J.view.x),y:r3(J.view.y)}:null;
+const design=()=>{try{const s=J.save();return typeof s==='string'?s:JSON.stringify(s)}catch(e){return JSON.stringify({error:String(e)})}};
+
+/* ---------- timeline ---------- */
+// what is written about a DOM element: enough to find it again and to tell what the player meant to touch
+function selector(el){
+  if(!el||el.nodeType!==1)return null;if(el.id)return'#'+CSS.escape(el.id);const p=el.parentElement;if(!p||el===doc.body)return el.tagName.toLowerCase();
+  return selector(p)+'>'+el.tagName.toLowerCase()+':nth-child('+(Array.prototype.indexOf.call(p.children,el)+1)+')';
+}
+function interactive(el){
+  if(el.closest('button,a,input,select,textarea,label,summary,[role=button],[onclick],[data-act],[data-h],[data-handle]'))return true;
+  if(el.closest('#L-ov')&&el.id!=='L-ov')return true;
+  try{return getComputedStyle(el).cursor==='pointer'}catch(e){return false}
+}
+function desc(el){
+  if(!el||el.nodeType!==1)return null;const o={tag:el.tagName.toLowerCase()};if(el.id)o.id=el.id;
+  const c=el.getAttribute('class');if(c)o.cls=c.slice(0,80);
+  for(const a of el.attributes)if(a.name.startsWith('data-'))(o.data=o.data||{})[a.name.slice(5)]=a.value.slice(0,60);
+  const own=el.closest('button,a,label,[role=button]')||(el.children.length?null:el),txt=own?(own.textContent||'').trim().replace(/\s+/g,' ').slice(0,40):'';if(txt)o.text=txt;
+  const p=el.parentElement&&el.parentElement.closest('[id]');if(p)o.in=p.id;
+  o.path=selector(el);o.interactive=interactive(el);return o;
+}
+// a copy that is safe to write as JSON: no DOM, no functions, no cycles, long things cut
+function safe(v,d){
+  d=d||0;if(v==null||typeof v==='boolean')return v;if(typeof v==='number')return Number.isFinite(v)?r3(v):String(v);
+  if(typeof v==='string')return v.length>600?v.slice(0,600)+'…':v;if(typeof v==='function'||typeof v==='symbol')return undefined;
+  if(v.nodeType)return desc(v);if(v instanceof Error)return{message:v.message,stack:String(v.stack||'').slice(0,2000)};if(d>6)return'…';
+  if(Array.isArray(v))return v.slice(0,300).map(x=>{const y=safe(x,d+1);return y===undefined?null:y});
+  const o={};let n=0;for(const k in v){if(n++>80)break;const x=safe(v[k],d+1);if(x!==undefined)o[k]=x}return o;
+}
+function push(type,o){const e=Object.assign({i:R.ev.length,t:T(),type},o);R.ev.push(e);return e}
+// "did anything answer?": every app event and every change to the page outside the moving traffic counts as an answer
+function bump(kind){R.resp.push({n:++R.respN,t:now(),k:kind});if(R.resp.length>400)R.resp.splice(0,200);
+  for(const p of R.wait)if(p.lat==null)p.lat=Math.round(now()-p.up)}
+
+/* ---------- hooks: app events, wrapped functions, raw input ---------- */
+const P=new Map();                                            // pointers that are down
+const selId=()=>{const s=J.sel;return s==null?null:safe(s)};
+const toText=d=>typeof d==='string'?d:d&&(d.text||d.msg||d.message||d.html)||JSON.stringify(safe(d));
+function hook(){
+  if(R.hooked)return;R.hooked=true;
+  const on=(evt,fn)=>J.on(evt,d=>{if(live())try{fn(d)}catch(e){console.error('recorder',evt,e)}});
+  on('act',onAct);on('error',d=>onErr(d,'app'));
+  on('sel',()=>{bump('sel');push('sel',{sel:selId()})});
+  on('tool',()=>{bump('tool');push('tool',{from:R.tool,to:J.tool});R.tool=J.tool});
+  on('view',()=>{bump('view');R.vp=view();if(!R.vt)R.vt=setTimeout(()=>{R.vt=0;if(live()&&R.vp)push('view',R.vp)},200)});
+  on('toast',d=>{bump('toast');onToast(toText(d))});
+  on('sim',d=>{push('sim',{d:safe(d)})});
+  on('tap',d=>{push('app-tap',{pick:safe(d&&d.pick),w:safe(d&&d.w)})});
+  on('drag',d=>{const s=safe(d);if(s&&typeof s==='object')delete s.el;push('app-drag',{d:s})});
+  // functions the contract gives no event for
+  const wrap=(obj,name,before,after)=>{const f=obj&&obj[name];if(typeof f!=='function')return;obj[name]=function(){const a=arguments;if(live()&&before)try{before(a)}catch(e){}const out=f.apply(this,a);if(live()&&after)try{after(a,out)}catch(e){}return out}};
+  if(J.ui){
+    // the contextual sheet: only its opening, closing and a change of its heading are written, not every redraw of the same sheet
+    wrap(J.ui,'sheet',null,a=>{const v=a[0],sig=v==null||v===''?null:String(v.nodeType?v.textContent:v).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+      if(sig!==R.sheetSig){R.sheetSig=sig;bump('sheet');push('sheet',{open:sig!=null,sig})}});
+  }
+}
+function listen(on){
+  const f=on?'addEventListener':'removeEventListener',o={capture:true,passive:true};
+  for(const t of['pointerdown','pointermove','pointerup','pointercancel'])doc[f](t,onPtr,o);
+  doc[f]('click',onClick,o);doc[f]('input',onInput,o);doc[f]('change',onInput,o);doc[f]('keydown',onKey,o);doc[f]('wheel',onWheel,o);
+  window[f]('resize',onResize);window[f]('error',onWinErr);window[f]('unhandledrejection',onWinErr);
+  if(on){R.mo=new MutationObserver(L=>{if(!live())return;const dyn=doc.getElementById('L-dyn'),can=doc.getElementById('L-canopy');
+      for(const m of L){const t=m.target.nodeType===1?m.target:m.target.parentElement;if(!t||t.closest('.rec-ui')||(dyn&&dyn.contains(t))||(can&&can.contains(t)))continue;bump('dom');break}});
+    R.mo.observe(doc.body,{subtree:true,childList:true,attributes:true,characterData:true});tick()}
+  else if(R.mo){R.mo.disconnect();R.mo=null}
+}
+function onPtr(e){
+  if(!live())return;const id=e.pointerId,x=r1(e.clientX),y=r1(e.clientY),t=T(),a=e.type==='pointerdown'?'d':e.type==='pointermove'?'m':e.type==='pointerup'?'u':'c';
+  let p=P.get(id);const raw=()=>push('ptr',{a,id:p.n,pt:p.pt,x,y,b:e.button,bs:e.buttons});
+  if(a==='d'){if(!inGame(e.target))return;
+    p={n:++R.ptrN,pt:e.pointerType||'mouse',x0:x,y0:y,t0:t,lx:x,ly:y,lt:t,far:0,path:[[0,x,y]],el:desc(e.target),w0:s2w([x,y]),acts:[],r0:R.respN,multi:P.size>0,tool:J.tool,sel:selId()};
+    if(p.multi)for(const q of P.values())q.multi=true;P.set(id,p);R.inputs[p.pt]=1;raw();return}
+  if(!p)return;                                               // a mouse that only hovers, or a touch that began on the recorder
+  if(a==='m'){if(Math.hypot(x-p.lx,y-p.ly)<2&&t-p.lt<60)return;p.lx=x;p.ly=y;p.lt=t;p.far=Math.max(p.far,Math.hypot(x-p.x0,y-p.y0));p.path.push([t-p.t0,x,y]);raw();return}
+  raw();P.delete(id);
+  const o={pt:p.pt,x:p.x0,y:p.y0,w:p.w0,el:p.el,ms:t-p.t0,tool:p.tool,sel:p.sel};let ev;
+  if(p.far<8&&a==='u')ev=push('tap',o);
+  else{o.to=[x,y];o.wTo=s2w([x,y]);o.dist=r1(p.far);o.path=thin(p.path,48);if(p.multi)o.multi=true;if(a==='c')o.cancelled=true;ev=push('drag',o)}
+  // a moment later: what answered?
+  p.ev=ev;p.up=now();R.wait.add(p);
+  setTimeout(()=>{R.wait.delete(p);const ks=[...new Set(R.resp.filter(q=>q.n>p.r0).map(q=>q.k))];ev.resp=ks;if(p.lat!=null)ev.lat=p.lat;
+    if(p.acts.length){ev.acts=p.acts.map(a=>a.i);const last=p.acts[p.acts.length-1];ev.outcome=last.outcome;if(ev.type==='drag'){ev.intended=ev.wTo;if(last.res&&last.res.actual!==undefined)ev.actual=last.res.actual}}
+    if(!ks.length){ev.dead=true;R.deadRun++;
+      R.diag.push({t:ev.t,i:ev.i,kind:ev.type==='tap'?'dead-tap':'dead-drag',action:ev.type,target:ev.el,at:[ev.x,ev.y],world:ev.w,tool:ev.tool,outcome:'no response'});
+      if(R.deadRun===3)autoShot('no-response',1)}
+    else R.deadRun=0},320);
+}
+function thin(path,n){if(path.length<=n)return path;const o=[],k=(path.length-1)/(n-1);for(let i=0;i<n;i++)o.push(path[Math.round(i*k)]);return o}
+function onClick(e){if(live()&&inGame(e.target))push('click',{x:r1(e.clientX),y:r1(e.clientY),el:desc(e.target)})}
+function onInput(e){const el=e.target;if(!live()||!inGame(el)||!el.tagName||!/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)||el.type==='file')return;
+  push('input',{kind:e.type,sel:selector(el),value:el.type==='checkbox'||el.type==='radio'?el.checked:el.value,el:desc(el)})}
+function onKey(e){if(live()&&inGame(e.target))push('key',{key:e.key,code:e.code,ctrl:e.ctrlKey||undefined,meta:e.metaKey||undefined,shift:e.shiftKey||undefined,alt:e.altKey||undefined,field:/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName||'')||undefined})}
+function onWheel(e){if(!live()||!inGame(e.target))return;const t=T();if(R.wl&&t-R.wl.t<40&&R.wl.i===R.ev.length-1){R.wl.dx+=e.deltaX;R.wl.dy+=e.deltaY;return}
+  R.wl=push('wheel',{x:r1(e.clientX),y:r1(e.clientY),dx:e.deltaX,dy:e.deltaY,ctrl:e.ctrlKey||undefined,mode:e.deltaMode||undefined})}
+function onResize(){if(live())push('resize',{w:innerWidth,h:innerHeight})}
+function onWinErr(e){if(live())onErr({message:e.message||(e.reason&&e.reason.message)||String(e.reason||'error'),stack:(e.error&&e.error.stack)||(e.reason&&e.reason.stack),where:e.filename?e.filename.split('/').pop()+':'+e.lineno:undefined},'window')}
+// frame timing, sampled only while recording
+function tick(){let last=now();const f=ts=>{if(!R.on)return;const dt=ts-last;last=ts;if(!R.paused&&dt>0&&dt<10000){const q=R.perf.frames;q.n++;q.sum+=dt;if(dt>q.max)q.max=dt;if(dt>50)q.over50++;if(dt>120){q.over120++;if(R.perf.long.length<200)R.perf.long.push({t:T(),ms:Math.round(dt)})}}requestAnimationFrame(f)};requestAnimationFrame(f)}
+
+/* ---------- diagnostics: what was asked for against what the game did ---------- */
+// how far what was done lies from what was asked. Numbers, [x,y] pairs, and objects compared field by field; null where nothing compares.
+function differ(req,act){
+  const num=v=>typeof v==='number',vec=v=>Array.isArray(v)&&v.length&&v.length<=4&&v.every(num),F={};let d=0;
+  const one=(k,a,b)=>{let x=null;if(num(a)&&num(b))x=Math.abs(a-b);else if(vec(a)&&vec(b)&&a.length===b.length)x=Math.hypot(...a.map((q,i)=>q-b[i]));if(x!=null){if(x>1e-6)F[k]={requested:safe(a),actual:safe(b),difference:r3(x)};d=Math.max(d,x);return true}return false};
+  if(one('value',req,act))return{d:r3(d),fields:F};
+  if(req&&typeof req==='object'&&!Array.isArray(req)){
+    if(act&&typeof act==='object'&&!Array.isArray(act)){let any=false;for(const k in act)if(k in req&&one(k,req[k],act[k]))any=true;if(any)return{d:r3(d),fields:F}}
+    else for(const k of['to','pos','p','at','s','d','w','x','y','value','v','len','r','width'])if(k in req&&one(k,req[k],act))return{d:r3(d),fields:F};
+  }
+  return null;
+}
+function onAct(d){
+  if(d.name==='undo'){bump('undo');const last=R.done.pop();if(last)R.undone.push(last);push('undo',{reversed:last?last.name:null,act:last?last.i:null});return}
+  if(d.name==='redo'){bump('redo');const a=R.undone.pop();if(a)R.done.push(a);push('redo',{reinstated:a?a.name:null,act:a?a.i:null});return}
+  if(d.res&&d.res.cancelled){bump('cancel');push('cancel',{tool:J.tool,op:d.name,sel:selId()});return}
+  bump('act');const res=d.res&&typeof d.res==='object'?d.res:{ok:d.res!==false},req=d.req;
+  let out=res.ok===false?'rejected':res.partial?'partial':res.modified?'modified':'ok',undeclared=false;
+  const df=res.actual!==undefined?differ(req,res.actual):null;
+  if(out==='ok'&&df&&df.d>1e-3){out='modified';undeclared=true}        // a changed result is never written down as a plain success
+  const e=push('act',{name:d.name,req:safe(req),res:safe(res),outcome:out,ms:r3(d.ms||0),tool:J.tool,sel:selId()});
+  if(df&&df.d>1e-6)e.diff=df;
+  for(const p of P.values())p.acts.push(e);for(const p of R.wait)p.acts.push(e);
+  const q=R.perf.acts[d.name]=R.perf.acts[d.name]||{n:0,sum:0,max:0};q.n++;q.sum+=d.ms||0;q.max=Math.max(q.max,d.ms||0);
+  if(out!=='rejected'){R.done.push({name:d.name,i:e.i});R.undone.length=0}
+  if(out!=='ok'){
+    R.diag.push(R.lastDiag={t:e.t,i:e.i,kind:'edit',action:d.name,requested:e.req,actual:safe(res.actual),difference:df?df.d:undefined,fields:df?df.fields:undefined,outcome:
+      {rejected:'Rejected',partial:'Partially successful',modified:'Automatically modified'}[out],undeclared:undeclared||undefined,fn:res.fn||d.name,rule:res.rule,reason:res.reason,message:res.message,exception:res.exception?String(res.exception).slice(0,3000):undefined});
+    if(out==='rejected'){R.rejRun++;autoShot('rejected',1)}else autoShot('modified')}
+  else{R.rejRun=0;clearTimeout(R.st);R.st=setTimeout(()=>autoShot('after-edit'),1200)}
+  R.sinceSnap++;if(R.sinceSnap>=8||e.t-R.snapT>15000)snap('periodic');
+}
+function onErr(d,src){
+  const o=d instanceof Error?{message:d.message,stack:d.stack}:d&&typeof d==='object'?d:{message:String(d)},err=o.error||o.err||o.e,msg=o.message||(err&&err.message)||toText(o);
+  const e=push('error',{src,message:String(msg).slice(0,400),where:o.where||o.name||o.act});bump('error');
+  R.diag.push({t:e.t,i:e.i,kind:'exception',action:o.where||o.name||o.act||null,outcome:'Internal exception',message:String(msg),stack:String(o.stack||(err&&err.stack)||'').slice(0,3000),source:src,tool:J.tool,sel:selId()});
+  autoShot('exception',1);
+}
+function onToast(text){const e=push('toast',{text:String(text).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)});
+  if(R.lastDiag&&e.t-R.lastDiag.t<800&&!R.lastDiag.shown)R.lastDiag.shown=e.text}       // the message the player saw for that refusal
+function snap(why){const json=design();R.sinceSnap=0;R.snapT=T();if(json===R.lastSnap&&why==='periodic')return null;R.lastSnap=json;
+  const s={name:'snapshots/'+pad(R.snaps.length+1)+'-'+why+'.json',t:T(),i:R.ev.length,why,json};R.snaps.push(s);push('snapshot',{name:s.name});return s}
+
+/* ---------- friction: patterns that often mean the player is struggling (indicators, to be read in context) ---------- */
+function friction(ev){
+  const F=[],add=(kind,items,detail,weak)=>F.push({kind,t0:items[0].t,t1:items[items.length-1].t,at:clock(items[0].t),count:items.length,i:items.map(e=>e.i).slice(0,60),detail,weak:weak||undefined});
+  const by=t=>ev.filter(e=>e.type===t),taps=by('tap'),drags=by('drag'),acts=by('act');
+  // maximal runs of neighbours in a list: each like the one before it and within win ms of it
+  const runs=(L,same,win,n,fn)=>{let run=[];const end=()=>{if(run.length>=n)fn(run);run=[]};for(const e of L){if(run.length&&(e.t-run[run.length-1].t>win||!same(run[run.length-1],e)))end();run.push(e)}end()};
+  const elKey=e=>e.el?e.el.id||e.el.path:null,what=e=>e.el?(e.el.text||e.el.id||e.el.cls||e.el.tag):'';
+  const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<30||(a.el&&b.el&&a.el.interactive&&elKey(a)===elKey(b));
+  const target=r=>{if(!r||typeof r!=='object')return'';for(const k of['id','node','sec','k','strip','mark','lane','key'])if(r[k]!=null&&typeof r[k]!=='object')return k+'='+r[k];return''};
+  const akey=a=>a.name+'/'+target(a.req),failed=d=>d.dead||d.outcome==='rejected';
+  runs(taps,near,4000,3,r=>add('repeated-taps',r,'on '+what(r[0])+(r.every(e=>e.dead)?' (none answered)':'')));
+  runs(drags.filter(failed),()=>true,12000,2,r=>add('repeated-unsuccessful-drags',r,'from '+what(r[0])));
+  runs(acts,(a,b)=>akey(a)===akey(b)&&target(a.req)!=='',20000,3,r=>{add('repeated-positioning',r,akey(r[0]));if(r[r.length-1].t-r[0].t>40000&&r.length>=5)add('long-operation',r,akey(r[0])+', '+clock(r[r.length-1].t-r[0].t))});
+  for(const u of by('undo')){const a=acts.filter(a=>a.t<=u.t).pop();if(a&&u.t-a.t<4000)add('immediate-undo',[a,u],a.name)}
+  runs(by('tool'),()=>true,4000,4,r=>add('tool-switching',r,r.map(e=>e.to).join(' > ')));
+  runs(by('sheet').filter(e=>e.open),(a,b)=>a.sig===b.sig,20000,3,r=>add('menu-reopened',r,r[0].sig));
+  runs(by('sel'),(a,b)=>{const k=s=>s==null?null:JSON.stringify(s);return k(a.sel)===null||k(b.sel)===null||k(a.sel)===k(b.sel)},5000,4,r=>{if(r.some(e=>e.sel==null)&&r.some(e=>e.sel!=null))add('select-deselect',r,JSON.stringify(r.find(e=>e.sel!=null).sel).slice(0,80))});
+  for(const t of taps)if(t.dead&&t.el&&t.el.interactive)add('dead-tap-on-control',[t],what(t));
+  runs(taps.filter(t=>t.dead),()=>true,6000,2,r=>add('dead-taps',r,'on '+what(r[0])));
+  for(const a of acts){const snapped=a.res&&(a.res.snap||a.res.snapped)||/snap/i.test((a.res&&a.res.reason)||'');if(!snapped)continue;
+    const nx=ev.find(e=>e.i>a.i&&e.t-a.t<6000&&(e.type==='undo'||(e.type==='act'&&akey(e)===akey(a))));if(nx||a.outcome==='modified')add('unexpected-snapping',nx?[a,nx]:[a],a.name+(a.res.reason?': '+a.res.reason:''))}
+  runs(acts.filter(a=>a.outcome==='rejected'),(a,b)=>(a.res&&a.res.reason)===(b.res&&b.res.reason),30000,2,r=>add('repeated-validation-error',r,r[0].name+': '+((r[0].res&&r[0].res.reason)||'no reason given')));
+  for(const a of acts)if(a.diff&&a.diff.d>0.5)add('requested-vs-actual',[a],a.name+' differs by '+a.diff.d);
+  for(const c of by('cancel'))add('abandoned-operation',[c],(c.op||'')+' in '+c.tool);
+  for(const d of drags)if(d.dead&&d.el&&d.el.interactive&&!d.multi)add('abandoned-operation',[d],'drag on '+what(d)+' changed nothing',1);
+  const tools=by('tool');tools.forEach((t,n)=>{const nx=tools[n+1];if(nx&&nx.t-t.t>3000&&!acts.some(a=>a.t>t.t&&a.t<nx.t))add('abandoned-operation',[t,nx],'tool '+t.to+' left without an edit',1)});
+  const slow=acts.filter(a=>a.ms>120);if(slow.length)add('slow-edits',slow,'slowest '+Math.round(Math.max(...slow.map(a=>a.ms)))+' ms');
+  const lag=taps.concat(drags).filter(e=>e.lat>300);if(lag.length)add('slow-response',lag,'slowest '+Math.max(...lag.map(e=>e.lat))+' ms');
+  return F.sort((a,b)=>a.t0-b.t0);
+}
+
+/* ---------- screenshots: the map's SVG and the page's bars drawn into one canvas ---------- */
+let cssText='',cssN=-1;const iconCache=new Map();
+function pageCss(){if(cssN===doc.styleSheets.length)return cssText;cssN=doc.styleSheets.length;cssText='';for(const sh of doc.styleSheets){if(sh.ownerNode&&sh.ownerNode.id==='rec-css')continue;try{for(const r of sh.cssRules)cssText+=r.cssText+'\n'}catch(e){}}return cssText}
+// an <svg> of the page as an image: a copy with the page's style rules and any definitions it uses from elsewhere put inside it
+function svgImage(el){
+  const r=el.getBoundingClientRect();if(r.width<2||r.height<2||r.right<0||r.bottom<0||r.left>innerWidth||r.top>innerHeight)return null;
+  const c=el.cloneNode(true),big=r.width>200;c.setAttribute('xmlns',SVGNS);c.setAttribute('xmlns:xlink','http://www.w3.org/1999/xlink');c.setAttribute('width',r.width);c.setAttribute('height',r.height);
+  const cs=getComputedStyle(el);c.style.cssText+=';position:static;transform:none;margin:0;left:0;top:0;color:'+cs.color+';background:'+cs.backgroundColor+';overflow:hidden';
+  if(big){for(const d of doc.querySelectorAll('defs'))if(!el.contains(d)&&!d.closest('.rec-ui'))c.insertBefore(d.cloneNode(true),c.firstChild);
+    const st=doc.createElementNS(SVGNS,'style');st.textContent=pageCss();c.insertBefore(st,c.firstChild)}
+  else for(const k of['fill','stroke','stroke-width'])if(!c.getAttribute(k)&&cs.getPropertyValue(k))c.style.setProperty(k,cs.getPropertyValue(k));
+  const xml=new XMLSerializer().serializeToString(c);
+  const load=()=>new Promise(ok=>{const url=URL.createObjectURL(new Blob([xml],{type:'image/svg+xml;charset=utf-8'})),im=new Image();
+    im.onload=()=>{(im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(()=>{URL.revokeObjectURL(url);ok(im)})};im.onerror=()=>{URL.revokeObjectURL(url);ok(null)};im.src=url});
+  if(big)return load().then(im=>({im,r}));
+  if(!iconCache.has(xml)){if(iconCache.size>200)iconCache.clear();iconCache.set(xml,load())}return iconCache.get(xml).then(im=>({im,r}));
+}
+function rrect(g,r,rad){rad=Math.min(rad||0,r.width/2,r.height/2);g.beginPath();if(g.roundRect)g.roundRect(r.left,r.top,r.width,r.height,rad);else g.rect(r.left,r.top,r.width,r.height)}
+const clear=c=>!c||c==='transparent'||/rgba\([^)]*,\s*0\)$/.test(c);
+function paint(g,el,imgs){
+  if(el.classList.contains('rec-ui')&&!el.classList.contains('rec-ref'))return;const tag=el.tagName;if(tag==='SCRIPT'||tag==='STYLE')return;
+  const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0)return;
+  if(tag==='svg'||tag==='SVG'){const q=imgs.get(el);if(q&&q.im)try{g.drawImage(q.im,q.r.left,q.r.top,q.r.width,q.r.height)}catch(e){}return}
+  const r=el.getBoundingClientRect(),box=r.width>0&&r.height>0;g.save();if(+cs.opacity<1)g.globalAlpha*=+cs.opacity;
+  if(box){const rad=parseFloat(cs.borderTopLeftRadius)||0;
+    if(!clear(cs.backgroundColor)){rrect(g,r,rad);g.fillStyle=cs.backgroundColor;g.fill()}
+    if(parseFloat(cs.borderTopWidth)>0&&cs.borderTopStyle!=='none'&&!clear(cs.borderTopColor)){rrect(g,r,rad);g.strokeStyle=cs.borderTopColor;g.lineWidth=parseFloat(cs.borderTopWidth);g.stroke()}
+    try{if(tag==='CANVAS'||(tag==='IMG'&&el.complete&&el.naturalWidth))g.drawImage(el,r.left,r.top,r.width,r.height)}catch(e){}
+    if((tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')&&el.type!=='file'&&el.type!=='checkbox'&&el.type!=='radio'&&el.type!=='range'){g.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;g.fillStyle=cs.color;g.textBaseline='middle';
+      g.fillText(tag==='SELECT'?(el.selectedOptions[0]||{}).text||'':el.value,r.left+(parseFloat(cs.paddingLeft)||4),r.top+r.height/2)}
+    if(cs.overflow!=='visible'){rrect(g,r,rad);g.clip()}}
+  for(const n of el.childNodes){if(n.nodeType===1)paint(g,n,imgs);else if(n.nodeType===3&&/\S/.test(n.nodeValue)){
+    g.font=cs.fontStyle+' '+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;g.fillStyle=cs.color;g.textBaseline='alphabetic';const rg=doc.createRange(),re=/\S+/g,up=cs.textTransform==='uppercase';let m;
+    while((m=re.exec(n.nodeValue))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const b=rg.getBoundingClientRect();if(b.width)g.fillText(up?m[0].toUpperCase():m[0],b.left,b.bottom-b.height*0.24)}}}
+  g.restore();
+}
+async function capture(){
+  const W=innerWidth,H=innerHeight,sc=Math.min(1,1100/Math.max(W,H)),c=doc.createElement('canvas');c.width=Math.round(W*sc);c.height=Math.round(H*sc);
+  const svgs=[...doc.querySelectorAll('svg')].filter(s=>!s.parentElement.closest('svg')&&!s.closest('.rec-ui')),imgs=new Map();
+  await Promise.all(svgs.map(s=>{const q=svgImage(s);return q&&q.then(v=>imgs.set(s,v))}));
+  const g=c.getContext('2d');g.scale(sc,sc);g.fillStyle=getComputedStyle(doc.body).backgroundColor;if(clear(g.fillStyle))g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  paint(g,doc.body,imgs);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',0.62));
+}
+// a screenshot kept with the session; its name is fixed when it is asked for, so the files stay in the order things happened
+function shot(why){
+  const s={name:'screenshots/'+pad(R.shots.length+1)+'-'+why+'.jpg',t:T(),i:R.ev.length,why,blob:null},t0=now();R.shots.push(s);R.shotT=s.t;push('screenshot',{name:s.name,why});
+  s.done=capture().then(b=>{s.blob=b;s.ms=Math.round(now()-t0);R.perf.shots.push(s.ms)},e=>{s.error=String(e)});return s;
+}
+function autoShot(why,urgent){if(R.on&&R.shots.length<90&&T()-R.shotT>(urgent?2000:6000))shot(why)}
+
+/* ---------- flags ---------- */
+const CATS=['I can’t move this','I can’t select this','I can’t build this','I can’t find the tool','It did something unexpected','Geometry looks wrong','Markings look wrong','Traffic behaves incorrectly','Too complicated','Missing functionality'];
+function flag(category,comment){
+  if(!R.on)return null;const t=T(),n=R.flags.length+1,sn=snap('flag-'+n)||R.snaps[R.snaps.length-1],sh=shot('flag-'+n);
+  const f={id:n,t,at:clock(t),time:new Date().toISOString(),i:R.ev.length,category:category||null,comment:comment||'',tool:J.tool,selected:selId(),view:view(),screenshot:sh.name,design:sn?sn.name:null,
+    recent:R.ev.filter(e=>e.t>=t-30000&&e.type!=='ptr')};
+  R.flags.push(f);push('flag',{id:n,category:f.category});return f;
+}
+
+/* ---------- interface: record button, menu, reference picture, flag card ---------- */
+const CSS_TEXT=`.rec-ui{font:14px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;color:#2f3a36;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;box-sizing:border-box}.rec-ui *{box-sizing:border-box}
+.rec-card{position:fixed;z-index:9000;background:rgba(250,251,250,.97);border:1px solid #dde1e0;border-radius:14px;box-shadow:0 8px 28px rgba(30,45,40,.18);padding:6px}
+.rec-card button,.rec-card a.rec-b{display:flex;gap:10px;align-items:center;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:inherit;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.rec-card button:active{background:#e6ebe9}.rec-card button[disabled]{opacity:.38}.rec-card .go{background:#2f7d6d;color:#fff;justify-content:center;font-weight:600}
+.rec-dot{width:12px;height:12px;border-radius:50%;background:#c4685c;display:inline-block;flex:none}.rec-on .rec-dot{animation:recp 1.2s ease-in-out infinite}.rec-hold .rec-dot{border-radius:2px;background:#8a938f;animation:none}
+@keyframes recp{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.rec-on .rec-dot{animation:none}}
+#rec-time{font-variant-numeric:tabular-nums;font-size:12px;margin-left:6px}#rec-time:empty{display:none}
+.rec-fb{position:fixed;z-index:8990;top:12px;right:12px;height:40px;min-width:40px;padding:0 12px;border-radius:12px;border:1px solid #dde1e0;background:rgba(250,251,250,.95);display:flex;align-items:center;cursor:pointer}
+.rec-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 4px}.rec-chips button{width:auto;min-height:36px;padding:0 10px;border:1px solid #dde1e0;border-radius:18px;font-size:13px}.rec-chips button.on{background:#2f7d6d;border-color:#2f7d6d;color:#fff}
+.rec-card input[type=text]{width:calc(100% - 8px);margin:0 4px 8px;height:40px;border:1px solid #dde1e0;border-radius:10px;padding:0 10px;font:16px/1 inherit;background:#fff;-webkit-user-select:text;user-select:text}
+.rec-h{font-weight:600;padding:8px 8px 2px}.rec-s{color:#6c7772;font-size:12.5px;padding:0 8px 6px}
+.rec-ref{position:fixed;z-index:8900;left:14px;top:72px;width:300px;background:#fbfbfa;border:1px solid #cfd5d2;border-radius:12px;box-shadow:0 6px 22px rgba(30,45,40,.2);overflow:hidden;touch-action:none}
+.rec-ref header{display:flex;align-items:center;height:34px;padding:0 4px 0 10px;font-size:12.5px;color:#6c7772;cursor:move;gap:4px}.rec-ref header span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rec-ref header button{width:34px;height:34px;border:0;background:none;font:600 16px/1 inherit;color:#2f3a36;cursor:pointer}
+.rec-ref img{display:block;width:100%;pointer-events:none;-webkit-user-drag:none}.rec-ref.min img,.rec-ref.min .rec-grip{display:none}.rec-ref.min{width:170px!important}
+.rec-grip{position:absolute;right:0;bottom:0;width:34px;height:34px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,rgba(47,58,54,.55) 56%,rgba(47,58,54,.55) 62%,transparent 63%,transparent 72%,rgba(47,58,54,.55) 73%,rgba(47,58,54,.55) 79%,transparent 80%)}
+.rec-rp{position:fixed;z-index:9100;left:50%;top:66px;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;padding:6px 8px;max-width:calc(100vw - 20px)}
+.rec-rp .row{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.rec-rp button,.rec-rp select{width:auto;min-height:36px;padding:0 10px;border:1px solid #dde1e0;border-radius:9px;background:#fff;font:600 13px/1 inherit;justify-content:center}
+.rec-rp .tm{font-variant-numeric:tabular-nums;font-size:12.5px;padding:0 6px;min-width:92px}.rec-rp .log{font:12px/1.45 ui-monospace,Menlo,monospace;max-height:104px;overflow:auto;white-space:pre-wrap;color:#44504b;max-width:640px}
+.rec-rp .log b{color:#c4685c}.rec-rp .bar{height:4px;background:#e2e6e4;border-radius:2px;overflow:hidden}.rec-rp .bar i{display:block;height:100%;background:#2f7d6d;width:0}
+#rec-trail{position:fixed;inset:0;width:100%;height:100%;z-index:9050;pointer-events:none}`;
+const UI={};
+function ui(){
+  if(UI.ok)return;UI.ok=true;doc.head.appendChild(h('style',{id:'rec-css'},CSS_TEXT));
+  const btn='<span class="rec-dot"></span><span id="rec-time"></span>';
+  try{if(J.ui&&J.ui.topButton){const r=J.ui.topButton('b-rec',btn,()=>menu());UI.btn=(r&&r.nodeType?r:null)||doc.getElementById('b-rec')}}catch(e){}
+  if(!UI.btn){UI.btn=h('button',{id:'b-rec','class':'rec-ui rec-fb'},btn);UI.btn.addEventListener('click',()=>menu());doc.body.appendChild(UI.btn)}
+  UI.btn.classList.add('rec-ui');UI.btn.setAttribute('aria-label','Record session');UI.btn.title='Record session';
+  UI.file=h('input',{type:'file',accept:'image/*','class':'rec-ui',style:'display:none',id:'rec-file'});UI.file.addEventListener('change',()=>{if(UI.file.files[0])setRef(UI.file.files[0]);UI.file.value=''});doc.body.appendChild(UI.file);
+  UI.sess=h('input',{type:'file',accept:'.zip,.json,application/zip,application/json','class':'rec-ui',style:'display:none',id:'rec-session'});UI.sess.addEventListener('change',()=>{if(UI.sess.files[0])RP.open(UI.sess.files[0]);UI.sess.value=''});doc.body.appendChild(UI.sess);
+}
+function status(){
+  if(!UI.btn)return;UI.btn.classList.toggle('rec-on',live());UI.btn.classList.toggle('rec-hold',R.on&&R.paused);
+  const t=doc.getElementById('rec-time');if(t)t.textContent=R.on?clock(T()):'';
+  if(R.on&&!UI.flag){const svg='<svg viewBox="0 0 24 24"><path d="M6 3v18M6 4h12l-3 4 3 4H6" style="fill:#c4685c"/></svg>';
+    try{if(J.ui&&J.ui.topButton)UI.flag=J.ui.topButton('b-flag',svg,()=>flagCard())}catch(e){}
+    if(!UI.flag){UI.flag=h('button',{id:'b-flag','class':'rec-ui rec-fb',style:'right:64px'},svg);UI.flag.addEventListener('click',()=>flagCard());doc.body.appendChild(UI.flag)}
+    UI.flag.classList.add('rec-ui');UI.flag.setAttribute('aria-label','Flag an issue');UI.flag.title='Flag an issue'}
+  if(UI.flag)UI.flag.style.display=R.on?'':'none';
+}
+function closeCard(){if(UI.card){UI.card.remove();UI.card=null;doc.removeEventListener('pointerdown',UI.away,true)}}
+function card(html,anchor){
+  closeCard();const c=UI.card=h('div',{'class':'rec-ui rec-card'},html);doc.body.appendChild(c);
+  const b=(anchor||UI.btn).getBoundingClientRect(),w=c.offsetWidth;c.style.top=Math.round(b.bottom+8)+'px';c.style.left=Math.round(Math.max(8,Math.min(innerWidth-w-8,b.right-w)))+'px';
+  UI.away=e=>{if(!c.contains(e.target)&&e.target!==anchor&&!(anchor||UI.btn).contains(e.target))closeCard()};setTimeout(()=>doc.addEventListener('pointerdown',UI.away,true),0);return c;
+}
+function menu(){
+  if(UI.card&&UI.card.dataset.k==='menu')return closeCard();
+  const it=(id,label,off)=>'<button data-m="'+id+'"'+(off?' disabled':'')+'>'+label+'</button>';
+  const c=card(it('ref',R.ref?'Change reference image':'Add reference image')+(R.ref?it('show',UI.ref&&UI.ref.style.display!=='none'?'Hide reference image':'Show reference image'):'')+
+    (!R.on?it('start','Start recording'):R.paused?it('resume','Resume recording'):it('pause','Pause recording'))+it('flag','Flag an issue',!R.on)+it('finish','Finish and export',!R.on)+(R.on?'':it('replay','Replay a session…')));
+  c.dataset.k='menu';c.style.minWidth='230px';
+  c.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;closeCard();
+    if(m==='ref')UI.file.click();else if(m==='show')UI.ref.style.display=UI.ref.style.display==='none'?'':'none';else if(m==='start')start();else if(m==='pause')pause();else if(m==='resume')resume();
+    else if(m==='flag')flagCard();else if(m==='finish')finish();else if(m==='replay')UI.sess.click()});
+}
+// a flag is stored the moment the button is tapped; the card only adds an optional category and comment to it
+function flagCard(){
+  const f=flag();if(!f)return;
+  const c=card('<div class="rec-h">Flagged at '+f.at+'</div><div class="rec-s">Saved. Add a reason if you like.</div><div class="rec-chips">'+CATS.map((t,i)=>'<button data-c="'+i+'">'+esc(t)+'</button>').join('')+
+    '</div><input type="text" id="rec-note" placeholder="Comment (optional)" autocomplete="off"><button class="go" data-ok="1">Done</button>',UI.flag||UI.btn);
+  c.style.width='340px';c.style.left=Math.max(8,Math.min(innerWidth-348,parseFloat(c.style.left)))+'px';
+  const note=c.querySelector('#rec-note');note.addEventListener('input',()=>{f.comment=note.value});
+  c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.ok)return closeCard();const on=!b.classList.contains('on');for(const q of c.querySelectorAll('[data-c]'))q.classList.remove('on');b.classList.toggle('on',on);f.category=on?CATS[+b.dataset.c]:null});
+}
+// the reference picture: a floating window that can be moved by its bar, resized by its corner and folded away
+async function setRef(file){
+  const bytes=new Uint8Array(await file.arrayBuffer()),url=URL.createObjectURL(new Blob([bytes],{type:file.type||'image/jpeg'}));
+  const im=await new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=url});if(!im){J.ui&&J.ui.toast&&J.ui.toast('That file is not a picture this browser can show');return null}
+  R.ref={name:file.name||'reference',type:file.type||'',w:im.naturalWidth,h:im.naturalHeight,bytes,url};
+  if(!UI.ref){const w=UI.ref=h('div',{'class':'rec-ui rec-ref',id:'rec-ref'},'<header><span>Reference</span><button data-r="min" aria-label="Fold">–</button><button data-r="x" aria-label="Hide">×</button></header><img alt="Reference image"><div class="rec-grip"></div>');doc.body.appendChild(w);
+    const drag=(el,fn)=>el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();const b=w.getBoundingClientRect(),x0=e.clientX,y0=e.clientY;try{el.setPointerCapture(e.pointerId)}catch(_){}
+      const mv=m=>fn(m.clientX-x0,m.clientY-y0,b),up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up)};el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)});
+    drag(w.querySelector('header'),(dx,dy,b)=>{w.style.left=Math.max(-b.width+60,Math.min(innerWidth-60,b.left+dx))+'px';w.style.top=Math.max(0,Math.min(innerHeight-34,b.top+dy))+'px'});
+    drag(w.querySelector('.rec-grip'),(dx,dy,b)=>{w.style.width=Math.max(140,Math.min(innerWidth-20,b.width+Math.max(dx,dy*b.width/Math.max(1,b.height-34))))+'px'});
+    w.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.r;if(k==='min'){w.classList.toggle('min');e.target.textContent=w.classList.contains('min')?'+':'–'}else if(k==='x')w.style.display='none'})}
+  UI.ref.querySelector('img').src=url;UI.ref.querySelector('span').textContent=R.ref.name;UI.ref.style.display='';UI.ref.classList.remove('min');
+  if(R.on)push('reference',{name:R.ref.name,w:R.ref.w,h:R.ref.h});return R.ref;
+}
+// the reference as JPEG bytes: the file itself when it already is one, otherwise drawn again
+async function refJpeg(){
+  if(!R.ref)return null;if(/jpe?g/i.test(R.ref.type)||(R.ref.bytes[0]===0xFF&&R.ref.bytes[1]===0xD8))return R.ref.bytes;
+  const im=UI.ref.querySelector('img'),k=Math.min(1,2400/Math.max(R.ref.w,R.ref.h)),c=doc.createElement('canvas');c.width=Math.round(R.ref.w*k);c.height=Math.round(R.ref.h*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+  const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.9));return new Uint8Array(await b.arrayBuffer());
+}
+
+/* ---------- recording ---------- */
+function start(){
+  if(R.on)return;ui();hook();
+  Object.assign(R,{on:true,paused:false,t0:now(),gap:0,ev:[],diag:[],flags:[],shots:[],snaps:[],inputs:{},resp:[],respN:0,wait:new Set(),ptrN:0,done:[],undone:[],deadRun:0,rejRun:0,
+    shotT:-1e9,snapT:0,sinceSnap:0,lastSnap:null,lastDiag:null,sheetSig:null,tool:J.tool,pauses:[],perf:{frames:{n:0,sum:0,max:0,over50:0,over120:0},long:[],acts:{},shots:[]}});
+  P.clear();
+  R.meta={format:'junction-session/1',build:J.build||null,started:new Date().toISOString(),url:location.origin+location.pathname,userAgent:navigator.userAgent,viewport:{w:innerWidth,h:innerHeight},dpr:devicePixelRatio||1,
+    undoDepth:J._undo?J._undo.length:null,seed:J.seed!=null?J.seed:J.D&&J.D.seed!=null?J.D.seed:J.sim&&J.sim.seed!=null?J.sim.seed:null,view0:view(),tool0:J.tool===undefined?null:J.tool,sel0:selId(),initial:design()};
+  listen(true);push('start',{view:view(),tool:J.tool});shot('start');R.clockT=setInterval(status,1000);status();J.emit&&J.emit('rec',{on:true});
+}
+function pause(){if(!live())return;push('pause',{});R.paused=true;R.pt=now();status()}
+function resume(){if(!R.on||!R.paused)return;R.gap+=now()-R.pt;R.pauses.push([Math.round(R.pt-R.t0),Math.round(now()-R.t0)]);R.paused=false;push('resume',{});status()}
+
+/* ---------- ZIP (stored, no compression) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+const utf8=s=>new TextEncoder().encode(s);
+// files: [{name, data: Uint8Array | string}] -> Uint8Array of a ZIP archive
+function zip(files){
+  const d=new Date(),time=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),date=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),parts=[],cen=[];let off=0;
+  const rec=(sig,f,extra)=>{const b=new Uint8Array(extra?46:30),v=new DataView(b.buffer);let p=0;const u16=x=>{v.setUint16(p,x,true);p+=2},u32=x=>{v.setUint32(p,x,true);p+=4};
+    u32(sig);if(extra)u16(20);u16(20);u16(0x0800);u16(0);u16(time);u16(date);u32(f.crc);u32(f.data.length);u32(f.data.length);u16(f.nm.length);u16(0);if(extra){u16(0);u16(0);u16(0);u32(0);u32(f.off)}return b};
+  for(const s of files){const f={nm:utf8(s.name),data:typeof s.data==='string'?utf8(s.data):s.data,off};f.crc=crc32(f.data);const hd=rec(0x04034b50,f);parts.push(hd,f.nm,f.data);off+=hd.length+f.nm.length+f.data.length;cen.push(f)}
+  let cl=0;for(const f of cen){const c=rec(0x02014b50,f,1);parts.push(c,f.nm);cl+=c.length+f.nm.length}
+  const e=new Uint8Array(22),v=new DataView(e.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,cen.length,true);v.setUint16(10,cen.length,true);v.setUint32(12,cl,true);v.setUint32(16,off,true);parts.push(e);
+  const out=new Uint8Array(off+cl+22);let p=0;for(const q of parts){out.set(q,p);p+=q.length}return out;
+}
+// bytes of a ZIP -> {name: Uint8Array}. Stored entries, and deflated ones where the browser can inflate (a session zipped again by hand)
+async function unzip(b){
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength),out={};let e=b.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Not a ZIP file');
+  let p=v.getUint32(e+16,true);const n=v.getUint16(e+10,true);
+  for(let i=0;i<n;i++){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),kl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true),name=new TextDecoder().decode(b.subarray(p+46,p+46+nl));p+=46+nl+xl+kl;
+    const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),raw=b.subarray(ds,ds+cs);if(name.endsWith('/'))continue;
+    if(m===0)out[name]=raw;else if(m===8&&typeof DecompressionStream!=='undefined')out[name]=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());else throw new Error('Cannot read compressed entry '+name)}
+  return out;
+}
+
+/* ---------- finish: the export package ---------- */
+function summary(m,fr){
+  const ev=R.ev,acts=ev.filter(e=>e.type==='act'),cnt=m.counts,L=[],row=a=>'| '+a.join(' | ')+' |',j=v=>v===undefined?'':'`'+JSON.stringify(v).slice(0,90).replace(/\|/g,'/')+'`';
+  L.push('# Junction session '+pad(m.number),'',`- Build: ${m.build?(m.build.version||'')+' '+(m.build.commit||''):'unknown'}`,`- Started: ${m.started}`,`- Recorded: ${clock(m.recordedMs)} (${m.pauses.length} pause${m.pauses.length===1?'':'s'})`,
+    `- Device: ${m.viewport.w} x ${m.viewport.h} at ${m.dpr}x, input ${m.inputTypes.join(', ')||'none'}`,`- Reference image: ${m.reference?m.reference.name+' ('+m.reference.w+' x '+m.reference.h+')':'none'}`,
+    `- Interactions: ${cnt.taps} taps (${cnt.deadTaps} with no response), ${cnt.drags} drags, ${cnt.acts} edits (${cnt.rejected} rejected, ${cnt.modified} modified, ${cnt.partial} partial), ${cnt.undo} undo, ${cnt.redo} redo, ${cnt.errors} exceptions`,'');
+  L.push('## Flags','');if(!R.flags.length)L.push('None.');for(const f of R.flags)L.push(`- **${f.at}** ${f.category||'(no category)'}${f.comment?': '+f.comment:''} · tool ${f.tool} · ${f.screenshot}`);
+  L.push('','## Rejected, modified and failed operations','');
+  if(!R.diag.length)L.push('None.');else{L.push(row(['Time','Action','Requested','Actual','Difference','Outcome','Function','Reason']),row(['---','---','---','---','---','---','---','---']));
+    for(const d of R.diag.slice(0,200))L.push(row([clock(d.t),d.action||d.kind,j(d.requested||d.at),j(d.actual),d.difference==null?'':d.difference,d.outcome,d.fn||'',(d.reason||d.message||d.shown||'').toString().slice(0,120).replace(/\|/g,'/')]))}
+  L.push('','## Possible friction (indicators only: check each in context)','');if(!fr.length)L.push('None detected.');for(const f of fr)L.push(`- ${f.at} **${f.kind}** x${f.count}: ${f.detail||''}${f.weak?' (weak signal)':''}`);
+  L.push('','## Edits by operation','');const by={};for(const a of acts){const q=by[a.name]=by[a.name]||{n:0,ok:0,rejected:0,modified:0,partial:0};q.n++;q[a.outcome]++}
+  if(acts.length){L.push(row(['Operation','Count','Ok','Modified','Partial','Rejected']),row(['---','---','---','---','---','---']));for(const k in by)L.push(row([k,by[k].n,by[k].ok,by[k].modified,by[k].partial,by[k].rejected]))}else L.push('No edits.');
+  L.push('','## Tools','',ev.filter(e=>e.type==='tool').map(e=>clock(e.t)+' '+e.to).join(' · ')||'No tool change (started in '+m.tool0+').');
+  L.push('','## Screenshots','');for(const s of R.shots)L.push(`- ${clock(s.t)} ${s.name}${s.error?' (failed: '+s.error+')':''}`);
+  L.push('','## Notes','',...m.notes.map(n=>'- '+n));return L.join('\n')+'\n';
+}
+async function finish(){
+  if(!R.on)return null;if(R.paused)resume();closeCard();clearTimeout(R.st);clearTimeout(R.vt);R.vt=0;if(R.vp)push('view',R.vp);
+  const fin=design();shot('final');push('finish',{view:view(),tool:J.tool});
+  await sleep(340);                                           // let the last tap's "what answered" be written
+  R.on=false;listen(false);clearInterval(R.clockT);status();J.emit&&J.emit('rec',{on:false});
+  await Promise.all(R.shots.map(s=>s.done));
+  let n=1;try{n=(+localStorage.getItem('junction-core-rec-n')||0)+1;localStorage.setItem('junction-core-rec-n',n)}catch(e){}
+  const ev=R.ev,c=t=>ev.filter(e=>e.type===t).length,acts=ev.filter(e=>e.type==='act'),m=R.meta,name='Junction-Session-'+pad(n)+'.zip',ref=await refJpeg(),fr=friction(ev);
+  const initial=m.initial;delete m.initial;
+  Object.assign(m,{number:n,file:name,ended:new Date().toISOString(),durationMs:Math.round(now()-R.t0),recordedMs:T(),pauses:R.pauses,inputTypes:Object.keys(R.inputs),viewEnd:view(),toolEnd:J.tool,
+    reference:R.ref?{name:R.ref.name,type:R.ref.type,w:R.ref.w,h:R.ref.h}:null,
+    counts:{interactions:ev.length,taps:c('tap'),deadTaps:ev.filter(e=>e.type==='tap'&&e.dead).length,drags:c('drag'),acts:acts.length,rejected:acts.filter(a=>a.outcome==='rejected').length,modified:acts.filter(a=>a.outcome==='modified').length,
+      partial:acts.filter(a=>a.outcome==='partial').length,undo:c('undo'),redo:c('redo'),errors:c('error'),flags:R.flags.length,friction:fr.length,screenshots:R.shots.filter(s=>s.blob).length,snapshots:R.snaps.length},
+    notes:['Times (t) are milliseconds of recorded time; pauses are taken out.','interactions.jsonl: type "ptr" lines are the raw pointer input used for replay; "tap" and "drag" lines describe each gesture and what answered it.',
+      'A tap or drag is marked dead when no app event and no change to the page (outside the moving traffic) followed within 320 ms.','For a rejected edit the design does not change: the screenshot before it is the latest earlier one.',
+      ref?'reference.jpg is the picture the player chose.':'No reference image was added, so there is no reference.jpg.']});
+  const J2=o=>JSON.stringify(o,null,1),files=[];
+  if(ref)files.push({name:'reference.jpg',data:ref});
+  files.push({name:'session.json',data:J2(m)},{name:'initial.json',data:initial},{name:'interactions.jsonl',data:ev.map(e=>JSON.stringify(e)).join('\n')+'\n'},
+    {name:'diagnostics.json',data:J2({note:'Every edit that was rejected, partially done or changed by the game, every tap or drag nothing answered, and every exception.',items:R.diag})},
+    {name:'flags.json',data:J2(R.flags)},{name:'friction.json',data:J2({note:'Automatically detected patterns. Indicators of possible frustration, not conclusions.',items:fr})},
+    {name:'performance.json',data:J2({frames:Object.assign({},R.perf.frames,{meanMs:R.perf.frames.n?r3(R.perf.frames.sum/R.perf.frames.n):0}),longFrames:R.perf.long,
+      edits:Object.fromEntries(Object.entries(R.perf.acts).map(([k,q])=>[k,{count:q.n,meanMs:r3(q.sum/q.n),maxMs:r3(q.max)}])),
+      responseMs:ev.filter(e=>e.lat!=null).map(e=>({t:e.t,i:e.i,type:e.type,ms:e.lat})),screenshotMs:R.perf.shots})},
+    {name:'final.json',data:fin},{name:'summary.md',data:summary(m,fr)});
+  for(const s of R.shots)if(s.blob)files.push({name:s.name,data:new Uint8Array(await s.blob.arrayBuffer())});
+  for(const s of R.snaps)files.push({name:s.name,data:JSON.stringify({t:s.t,i:s.i,why:s.why,design:JSON.parse(s.json)})});
+  const blob=new Blob([zip(files)],{type:'application/zip'}),url=URL.createObjectURL(blob),out=R.last={name,blob,url,files:files.map(f=>f.name),session:m};
+  // saved through an ordinary download link; the card keeps the link (and Share, where the browser has it) in case Safari asked first
+  const cd=card('<div class="rec-h">Session recorded</div><div class="rec-s">'+clock(m.recordedMs)+' · '+m.counts.acts+' edits · '+m.counts.flags+' flags · '+(blob.size/1048576).toFixed(1)+' MB</div><a class="rec-b go" id="rec-save" href="'+url+'" download="'+name+'">Save '+name+'</a>'+
+    (navigator.canShare?'<button data-x="share">Share…</button>':'')+'<button data-x="close">Close</button>');cd.style.width='300px';
+  cd.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.x;if(k==='close')closeCard();else if(k==='share'){const f=new File([blob],name,{type:'application/zip'});if(navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{})}});
+  try{cd.querySelector('#rec-save').click()}catch(e){}
+  return out;
+}
+
+/* ---------- replay: a recorded session run again, in this build ---------- */
+const RP={s:null,items:[],k:0,t:0,speed:1,playing:false,live:[],rec:[],cap:{},down:{},trails:{}};
+const outcomeOf=res=>{res=res&&typeof res==='object'?res:{ok:res!==false};return res.ok===false?'rejected':res.partial?'partial':res.modified?'modified':'ok'};
+// a session from a ZIP, from its unpacked files, or already as an object {session, initial, interactions, flags, final}
+RP.open=async function(file){
+  const b=new Uint8Array(await file.arrayBuffer());let s;
+  if(b[0]===0x50&&b[1]===0x4B){const f=await unzip(b),txt=n=>f[n]?new TextDecoder().decode(f[n]):null;if(!f['session.json'])throw new Error('No session.json in this ZIP');
+    s={session:JSON.parse(txt('session.json')),initial:txt('initial.json'),interactions:txt('interactions.jsonl').split('\n').filter(Boolean).map(l=>JSON.parse(l)),flags:JSON.parse(txt('flags.json')||'[]'),final:txt('final.json')}}
+  else s=JSON.parse(new TextDecoder().decode(b));
+  return RP.load(s);
+};
+RP.load=function(s){
+  ui();if(typeof s.interactions==='string')s.interactions=s.interactions.split('\n').filter(Boolean).map(l=>JSON.parse(l));
+  RP.s=s;RP.items=s.interactions.filter(e=>/^(ptr|click|input|key|wheel)$/.test(e.type));RP.rec=s.interactions.filter(e=>e.type==='act');RP.flags=s.flags||[];RP.end=s.interactions.length?s.interactions[s.interactions.length-1].t:0;
+  if(!RP.hooked){RP.hooked=true;J.on('act',d=>{if(!RP.s||!RP.busy||d.name==='undo'||d.name==='redo'||(d.res&&d.res.cancelled))return;const n=RP.live.length,a={name:d.name,outcome:outcomeOf(d.res),req:safe(d.req),res:safe(d.res)},r=RP.rec[n];
+      if(a.outcome==='ok'&&d.res&&d.res.actual!==undefined){const df=differ(d.req,d.res.actual);if(df&&df.d>1e-3)a.outcome='modified'}
+      RP.live.push(a);a.same=!!r&&r.name===a.name&&r.outcome===a.outcome;RP.say((a.same?'':'<b>')+esc(a.name)+': '+a.outcome+(r?(a.same?'':' (recorded: '+esc(r.name)+' '+r.outcome+')'):' (not in the recording)')+(a.res&&a.res.reason?' · '+esc(a.res.reason):'')+(a.same?'':'</b>'));RP.marks(d)});
+    // synthetic pointers cannot be captured by the browser, so capture is imitated: later events of that pointer go to the capturing element
+    const E=Element.prototype,sc=E.setPointerCapture,rc=E.releasePointerCapture,hc=E.hasPointerCapture;
+    E.setPointerCapture=function(id){if(RP.down[id]){RP.cap[id]=this;return}return sc.call(this,id)};E.releasePointerCapture=function(id){if(RP.down[id]||RP.cap[id]){delete RP.cap[id];return}return rc.call(this,id)};
+    E.hasPointerCapture=function(id){return RP.cap[id]?RP.cap[id]===this:hc.call(this,id)}}
+  RP.bar();RP.reset();
+  const m=s.session||{},vp=m.viewport;RP.say('Session '+(m.number||'')+' · build '+(m.build?m.build.commit||m.build.version:'?')+' · '+RP.items.length+' inputs, '+RP.rec.length+' edits, '+RP.flags.length+' flags');
+  if(vp&&(vp.w!==innerWidth||vp.h!==innerHeight))RP.say('<b>This window is '+innerWidth+' x '+innerHeight+'; the session was recorded at '+vp.w+' x '+vp.h+'. Positions will not match until the window is that size.</b>');
+  return RP;
+};
+RP.reset=function(){
+  RP.playing=false;RP.k=0;RP.t=0;RP.live=[];RP.cap={};RP.down={};RP.done=false;const m=RP.s.session||{};
+  try{J.load(typeof RP.s.initial==='string'?RP.s.initial:JSON.stringify(RP.s.initial))}catch(e){RP.say('<b>Could not load the initial design: '+esc(e.message)+'</b>')}
+  try{if(m.tool0!=null&&J.setTool&&J.tool!==m.tool0)J.setTool(m.tool0);if(J.select)J.select(m.sel0||null);
+    if(m.view0&&J.view){Object.assign(J.view,m.view0);if(typeof VIEW!=='undefined'&&VIEW.apply)VIEW.apply();else if(J.redraw)J.redraw()}
+    if(J._undo&&J._redo){J._undo.length=0;J._redo.length=0;if(J._bars)J._bars()}}catch(e){RP.say('<b>'+esc(e.message)+'</b>')}
+  if(RP.svg)RP.svg.innerHTML='';RP.show();
+};
+const hit=(x,y)=>{if(RP.root)RP.root.style.pointerEvents='none';const el=doc.elementFromPoint(x,y)||doc.body;if(RP.root)RP.root.style.pointerEvents='';return el};
+// one recorded input given to the page again
+RP.apply=function(e){
+  const base={bubbles:true,cancelable:true,composed:true,view:window,clientX:e.x,clientY:e.y,screenX:e.x,screenY:e.y};
+  if(e.type==='ptr'){const id=7000+e.id,type={d:'pointerdown',m:'pointermove',u:'pointerup',c:'pointercancel'}[e.a],el=RP.cap[id]||hit(e.x,e.y);if(e.a==='d')RP.down[id]=1;
+    el.dispatchEvent(new PointerEvent(type,Object.assign(base,{pointerId:id,pointerType:e.pt,isPrimary:true,button:e.a==='m'?-1:e.b||0,buttons:e.a==='u'||e.a==='c'?0:e.bs||1,pressure:e.a==='u'||e.a==='c'?0:0.5,width:e.pt==='touch'?24:1,height:e.pt==='touch'?24:1})));
+    if(e.a==='u'||e.a==='c'){delete RP.cap[id];delete RP.down[id]}RP.trail(e)}
+  else if(e.type==='click')hit(e.x,e.y).dispatchEvent(new MouseEvent('click',Object.assign(base,{detail:1})));
+  else if(e.type==='input'){const el=doc.querySelector(e.sel);if(!el){RP.say('<b>input '+esc(e.sel)+' is not on the page</b>');return}if(typeof e.value==='boolean')el.checked=e.value;else el.value=e.value;el.dispatchEvent(new Event(e.kind,{bubbles:true}))}
+  else if(e.type==='key')(doc.activeElement||doc.body).dispatchEvent(new KeyboardEvent('keydown',{key:e.key,code:e.code,ctrlKey:!!e.ctrl,metaKey:!!e.meta,shiftKey:!!e.shift,altKey:!!e.alt,bubbles:true,cancelable:true}));
+  else if(e.type==='wheel')hit(e.x,e.y).dispatchEvent(new WheelEvent('wheel',Object.assign(base,{deltaX:e.dx,deltaY:e.dy,deltaMode:e.mode||0,ctrlKey:!!e.ctrl})));
+};
+RP.run=async function(until){
+  if(RP.playing||!RP.s)return;RP.playing=RP.busy=true;RP.show();let last=now();
+  while(RP.playing&&RP.k<RP.items.length){const e=RP.items[RP.k];if(until&&until(e))break;
+    const gap=(e.t-RP.t)/RP.speed;if(gap>4)await sleep(Math.min(gap,RP.speed>=100?0:1500));else if(now()-last>10){await frame();last=now()}
+    if(!RP.playing)break;try{RP.apply(e)}catch(err){RP.say('<b>'+esc(err.message)+'</b>')}RP.t=e.t;RP.k++;
+    if(e.type!=='ptr'||e.a==='u'){await frame();last=now();RP.show()}}
+  RP.playing=false;await sleep(60);RP.busy=RP.k<RP.items.length&&false;
+  if(RP.k>=RP.items.length&&!RP.done){RP.done=true;const r=RP.result();RP.say('Finished: '+r.replayed+' of '+r.recorded+' edits replayed, '+r.differences.length+' differ, final design '+(r.finalSame?'identical':'<b>different</b>'))}RP.show();
+};
+RP.play=()=>RP.run();RP.pause=()=>{RP.playing=false};RP.setSpeed=x=>{RP.speed=+x||1};
+RP.step=()=>{let seen=false;return RP.run(e=>{if(seen&&!(e.type==='click'&&e.t-RP.t<80)&&!(e.type==='ptr'&&e.a!=='d'&&Object.keys(RP.down).length))return true;if(e.type!=='ptr'||e.a==='u'||e.a==='c')seen=true;return false})};
+RP.toFlag=async function(n){const f=RP.flags[n];if(!f)return;RP.pause();await sleep(30);if(RP.t>f.t-2000)RP.reset();const sp=RP.speed;RP.speed=1000;await RP.run(e=>e.t>=f.t-2000&&!Object.keys(RP.down).length);RP.speed=sp;RP.fi=n;
+  RP.say('Flag '+f.id+' at '+f.at+': '+esc(f.category||'no category')+(f.comment?' · '+esc(f.comment):''));RP.show()};
+RP.result=function(){
+  const diff=[];for(let i=0;i<Math.max(RP.rec.length,RP.live.length);i++){const a=RP.rec[i],b=RP.live[i];if(!a||!b||a.name!==b.name||a.outcome!==b.outcome)diff.push({n:i,recorded:a?{name:a.name,outcome:a.outcome,t:a.t,reason:a.res&&a.res.reason}:null,replayed:b?{name:b.name,outcome:b.outcome,reason:b.res&&b.res.reason}:null})}
+  let same=null;try{same=JSON.stringify(JSON.parse(design()))===JSON.stringify(typeof RP.s.final==='string'?JSON.parse(RP.s.final):RP.s.final)}catch(e){}
+  return{recorded:RP.rec.length,replayed:RP.live.length,differences:diff,finalSame:same,complete:RP.k>=RP.items.length,build:J.build||null,recordedBuild:RP.s.session&&RP.s.session.build||null};
+};
+// the replay bar, the pointer and its trail, requested against actual positions
+RP.bar=function(){
+  if(RP.root)return;const r=RP.root=h('div',{'class':'rec-ui rec-card rec-rp',id:'rec-replay'},'<div class="row"><button data-p="open">Open…</button><button data-p="restart">Restart</button><button data-p="play">Play</button><button data-p="step">Step</button>'+
+    '<select data-p="speed" aria-label="Speed">'+[0.25,0.5,1,2,4,8,1000].map(v=>'<option value="'+v+'"'+(v===1?' selected':'')+'>'+(v===1000?'Fastest':v+'×')+'</option>').join('')+'</select><button data-p="fprev">‹ Flag</button><button data-p="fnext">Flag ›</button><span class="tm"></span><button data-p="x">Close</button></div><div class="bar"><i></i></div><div class="log"></div>');
+  doc.body.appendChild(r);RP.svg=doc.createElementNS(SVGNS,'svg');RP.svg.id='rec-trail';RP.svg.setAttribute('class','rec-ui');doc.body.appendChild(RP.svg);
+  r.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.p;if(!k||k==='speed')return;
+    if(k==='open')UI.sess.click();else if(!RP.s)return;else if(k==='restart')RP.reset();else if(k==='play')RP.playing?RP.pause():RP.play();else if(k==='step')RP.step();
+    else if(k==='fnext')RP.toFlag(RP.fi==null?0:Math.min(RP.flags.length-1,RP.fi+1));else if(k==='fprev')RP.toFlag(Math.max(0,(RP.fi||0)-1));else if(k==='x'){RP.pause();r.remove();RP.svg.remove();RP.root=RP.svg=null;RP.s=null}});
+  r.querySelector('select').addEventListener('change',e=>RP.setSpeed(e.target.value));
+};
+RP.show=function(){if(!RP.root)return;RP.root.querySelector('[data-p=play]').textContent=RP.playing?'Pause':'Play';RP.root.querySelector('.tm').textContent=clock(RP.t)+' / '+clock(RP.end||0);RP.root.querySelector('.bar i').style.width=(RP.end?Math.min(100,100*RP.t/RP.end):0)+'%'};
+RP.say=function(html){if(!RP.root)return;const l=RP.root.querySelector('.log');l.insertAdjacentHTML('beforeend',(l.childNodes.length?'\n':'')+clock(RP.t)+'  '+html);l.scrollTop=l.scrollHeight};
+RP.trail=function(e){
+  if(!RP.svg)return;let t=RP.trails[e.id];const mk=(n,a)=>{const q=doc.createElementNS(SVGNS,n);for(const k in a)q.setAttribute(k,a[k]);RP.svg.appendChild(q);return q};
+  if(e.a==='d'||!t){if(t){t.l.remove();t.c.remove()}t=RP.trails[e.id]={p:'',l:mk('polyline',{fill:'none',stroke:'#e2603f','stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.8}),c:mk('circle',{r:13,fill:'rgba(226,96,63,.28)',stroke:'#e2603f','stroke-width':2})}}
+  t.p+=e.x+','+e.y+' ';t.l.setAttribute('points',t.p);t.c.setAttribute('cx',e.x);t.c.setAttribute('cy',e.y);
+  if(e.a==='u'||e.a==='c'){const q=t;delete RP.trails[e.id];q.c.setAttribute('fill','none');setTimeout(()=>{q.l.remove();q.c.remove()},1400)}
+};
+// where an edit was asked to go (ring) and where the game put it (dot), when both are positions on the map
+RP.marks=function(d){
+  if(!RP.svg||!d.res||d.res.actual===undefined)return;const pt=v=>{if(Array.isArray(v)&&v.length===2&&typeof v[0]==='number')return v;if(v&&typeof v==='object')for(const k of['to','pos','p','at','w','xy'])if(Array.isArray(v[k])&&v[k].length===2&&typeof v[k][0]==='number')return v[k];return null};
+  const a=pt(d.req),b=pt(d.res.actual),A=a&&w2s(a),B=b&&w2s(b);if(!A||!B||Math.hypot(A[0]-B[0],A[1]-B[1])<2)return;
+  const g=doc.createElementNS(SVGNS,'g');g.innerHTML='<line x1="'+A[0]+'" y1="'+A[1]+'" x2="'+B[0]+'" y2="'+B[1]+'" stroke="#c4685c" stroke-width="2" stroke-dasharray="5 4"/><circle cx="'+A[0]+'" cy="'+A[1]+'" r="9" fill="none" stroke="#c4685c" stroke-width="2.5"/><circle cx="'+B[0]+'" cy="'+B[1]+'" r="5" fill="#2f7d6d" stroke="#fff" stroke-width="1.5"/>';
+  RP.svg.appendChild(g);setTimeout(()=>g.remove(),4000);
+};
+
+/* ---------- start-up ---------- */
+const boot=()=>{try{ui();status();if(/^#replay\b/.test(location.hash)){RP.bar();RP.say('Open a session ZIP to replay it in this build.')}}catch(e){console.error('recorder',e)}};
+if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',boot);else setTimeout(boot,0);
+return Object.assign(R,{start,pause,resume,flag,finish,setRef,capture,friction,differ,zip,unzip,replay:RP,categories:CATS,data:()=>({events:R.ev,diagnostics:R.diag,flags:R.flags,shots:R.shots,snapshots:R.snaps})});
+})();
 
 </script>
 
