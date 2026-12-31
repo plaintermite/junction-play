@@ -48,7 +48,7 @@ input,select{font:inherit;color:inherit}
 <button class="tb" data-tool="marks"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 12l8-8M12 20l8-8"/></svg>Intersection Marking</button>
 <button class="tb" data-tool="tm"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>Traffic Manager</button></div>
 <div id="toast"></div>
-<script>const J_BUILD={"version": "core-0.1", "commit": "de280d8", "built": "2026-12-31T05:17:39Z"};</script>
+<script>const J_BUILD={"version": "core-0.1", "commit": "096113b", "built": "2026-12-31T05:30:08Z"};</script>
 <script>/* 00_math.js */
 /* ---------- Junction: maths and polyline helpers (world units are metres, y points down) ---------- */
 const {PI,sin,cos,tan,atan2,sqrt,abs,min,max,floor,ceil,round,hypot,acos}=Math;
@@ -1112,13 +1112,37 @@ GEO.align=(D,sec)=>{
   R.pt=(s,d)=>{if(R.cut.a&&s<=R.s0+1e-9)return R.at(R.s0+d*tan(R.cut.a.rot),d);if(R.cut.b&&s>=R.s1-1e-9)return R.at(R.s1+d*tan(R.cut.b.rot),d);return R.at(s,d)};
   return R;
 };
+// Which strips of two neighbouring cross-sections are the same strip carried through the node. A (n strips, axis ax) and B, both left to
+// right in the same sense. An ordered correspondence of least cost: the same key always pairs; otherwise strips pair by kind, direction
+// and how far apart they lie across the road (measured from the alignment), and a strip left without a partner begins or ends at the node.
+// So a lane or a median added separately on each side of a node is still one lane or median, whatever keys it was given.
+GEO.match=(A,ax,B,bx)=>{
+  const n=A.length,m=B.length,ca=[],cb=[];let d=-ax;for(const s of A){ca.push(d+s.w/2);d+=s.w}d=-bx;for(const s of B){cb.push(d+s.w/2);d+=s.w}
+  const INF=1e9,gap=s=>1+s.w*0.5,lv=t=>M.TYPES[t].level,cost=(i,j)=>{const a=A[i],b=B[j];if(a.k===b.k)return -50;const off=abs(ca[i]-cb[j])*0.2;
+    if(a.t===b.t)return(a.dir||0)===(b.dir||0)?off:INF;if(M.TYPES[a.t].veh||M.TYPES[b.t].veh)return INF;return(lv(a.t)===lv(b.t)?2:3)+off};
+  const C=[];for(let i=0;i<=n;i++){C.push(new Float64Array(m+1))}
+  for(let i=n;i>=0;i--)for(let j=m;j>=0;j--){if(i===n&&j===m){C[i][j]=0;continue}let c=INF;if(i<n&&j<m)c=min(c,cost(i,j)+C[i+1][j+1]);if(i<n)c=min(c,gap(A[i])+C[i+1][j]);if(j<m)c=min(c,gap(B[j])+C[i][j+1]);C[i][j]=c}
+  const out=[];let i=0,j=0;while(i<n&&j<m){if(abs(cost(i,j)+C[i+1][j+1]-C[i][j])<1e-9){out.push([i,j]);i++;j++}else if(abs(gap(A[i])+C[i+1][j]-C[i][j])<1e-9)i++;else j++}
+  return out;
+};
+// the correspondence between section P and its neighbour Q as [index in P.xs, index in Q's strips turned to P's sense]. Worked out once,
+// in the sense of whichever section has the smaller id, so both sections always agree
+GEO.pair=(P,Q,flip)=>{
+  const turn=S=>S.xs.slice().reverse().map(s=>Object.assign({},s,{dir:-s.dir})),n=P.xs.length,m=Q.xs.length;
+  if(P.id<Q.id)return GEO.match(P.xs,P.axis,flip?turn(Q):Q.xs,flip?M.width(Q)-Q.axis:Q.axis);
+  return GEO.match(Q.xs,Q.axis,flip?turn(P):P.xs,flip?M.width(P)-P.axis:P.axis).map(([iq,jp])=>[flip?n-1-jp:jp,flip?m-1-iq:iq]);
+};
 // the cross-section along a section: rows (own strips merged with strips that only a neighbour has) and prof(s)
 GEO.profile=(D,G,R)=>{
   const sec=R.sec,own=sec.xs,nb={},out=(Q,e)=>{const t=Q.dirAt(e==='a'?0:Q.L);return e==='a'?t:[-t[0],-t[1]]};
   for(const e of['a','b']){const N=G.nodes[sec[e]];if(N.deg!==2)continue;const o=N.arms.find(q=>!(q.sec===sec.id&&q.end===e));if(!o||o.sec===sec.id)continue;
-    const Q=D.secs[o.sec],flip=o.end===e,xs=flip?Q.xs.slice().reverse().map(s=>Object.assign({},s,{dir:-s.dir})):Q.xs,axis=flip?M.width(Q)-Q.axis:Q.axis;
+    const Q=D.secs[o.sec],flip=o.end===e;let xs=flip?Q.xs.slice().reverse().map(s=>Object.assign({},s,{dir:-s.dir})):Q.xs,axis=flip?M.width(Q)-Q.axis:Q.axis;
+    // which of the neighbour's strips is which of mine (GEO.pair): from here on the neighbour's strips carry my keys
+    const pr_=GEO.pair(sec,Q,flip),own2nb={},used=new Set(own.map(s=>s.k));xs=xs.map(s=>Object.assign({},s,{k0:s.k}));
+    const hit=new Set();for(const[i,j]of pr_){own2nb[own[i].k]=xs[j].k0;xs[j].k=own[i].k;hit.add(j)}
+    xs.forEach((s,j)=>{if(!hit.has(j)&&used.has(s.k))s.k=s.k+'~'+o.sec});
     const T=max(0,+sec.ends[e].taper||0),To=max(0,+Q.ends[o.end].taper||0),by={};for(const s of xs)by[s.k]=s;
-    nb[e]={xs,axis,T,f:T>0?(To>0?0.5:1):0,ease:sec.ends[e].ease,by,sec:o.sec,end:o.end,flip};
+    nb[e]={map:own2nb,xs,axis,T,f:T>0?(To>0?0.5:1):0,ease:sec.ends[e].ease,by,sec:o.sec,end:o.end,flip};
     // the boundary line through the node: square to the mean direction of the two sections, turned by the node's rotation
     const u=sub(out(R,e),out(G.secs[o.sec],o.end)),l=vlen(u);if(l>1e-6){const sg=e==='a'?1:-1,t=[u[0]/l*sg,u[1]/l*sg],r=(N.node.rot||0)*PI/180,n=rgt(t);R.bv[e]=[n[0]*cos(r)-n[1]*sin(r),n[0]*sin(r)+n[1]*cos(r)]}}
   const ks=own.map(s=>s.k),ownBy={};own.forEach(s=>ownBy[s.k]=s);
@@ -1182,7 +1206,9 @@ GEO.junction=(D,G,N)=>{
   for(const c of N.corners){const A_=c.A,B_=c.B;c.line=[A_.pt(A_.kR)].concat(c.f.arc,[B_.pt(B_.kL)]);c.arc=c.f.arc;
     N.poly.push(A_.pt(A_.kL));for(let i=0;i<c.line.length-1;i++)N.poly.push(c.line[i]);
     // the ground behind the kerb round the corner, out to where the two back lines meet
-    const fo=GEO.fillet(line(A_,A_.oR),A_.u,line(B_,B_.oL),B_.u,1.5,c.phi),back=!fo.flat&&fo.sA<=A_.s+1e-6&&fo.sB<=B_.s+1e-6?fo.arc.slice().reverse():[];
+    let fo=GEO.fillet(line(A_,A_.oR),A_.u,line(B_,B_.oL),B_.u,0,c.phi),back=[];
+    if(!fo.flat&&fo.sA<=A_.s+1e-6&&fo.sB<=B_.s+1e-6){const room=min(A_.s-fo.sA,B_.s-fo.sB)*tan(c.phi/2),ro=min(1.5,room);      // the back corner is rounded as far as the two cuts leave room
+      if(ro>0.05)fo=GEO.fillet(line(A_,A_.oR),A_.u,line(B_,B_.oL),B_.u,ro,c.phi);back=fo.arc.slice().reverse()}
     c.poly=c.line.concat([B_.pt(B_.oL)],back,[A_.pt(A_.oR)]);c.cls=A_.paveR||B_.paveL?'conc':'grass';if(abs(polyArea(c.poly))<0.05)c.poly=null}
   N.cls=N.arms.every(a=>a.path)?'conc':'asph';
 };
@@ -1199,7 +1225,7 @@ GEO.surface=(D,G,R)=>{
   R.edge=(k,side)=>{const o=[];S.forEach((s,i)=>{const p=P[i].find(q=>q.k===k);if(p)o.push(R.pt(s,side?p.d1:p.d0))});return o};
   // kerbs: wherever the level changes across the section (the ground outside counts as raised), followed from station to station
   const ch=S.map(s=>{const L=R.levels(s),o=[];let pl=1,pk='out';for(const q of L){if(q.level!==pl)o.push({d:q.d0,key:(q.level?q.key:pk)+(q.level?':L':':R')});pl=q.level;pk=q.key}if(pl!==1&&L.length)o.push({d:L[L.length-1].d1,key:pk+':O'});return o});
-  const run={},near=(i,d)=>{let b=null;for(const c of ch[i]||[])if(!b||abs(c.d-d)<abs(b.d-d))b=c;return b&&abs(b.d-d)<4?b:null};
+  const run={},near=(i,d)=>{let b=null;for(const c of ch[i]||[])if(!b||abs(c.d-d)<abs(b.d-d))b=c;return b&&abs(b.d-d)<1.1?b:null};
   S.forEach((s,i)=>{for(const c of ch[i]){let r=run[c.key];if(r&&r.i!==i-1){R.kerbs.push(r.pl);r=null}
       if(!r){r=run[c.key]={pl:[]};if(i>0){const b=near(i-1,c.d);if(b)r.pl.push(R.pt(S[i-1],b.d))}}r.i=i;r.pl.push(R.pt(s,c.d))}
     for(const k in run){const r=run[k];if(r.i===i-1&&!ch[i].some(c=>c.key===k)){const last=ch[i-1].find(c=>c.key===k),b=last&&near(i,last.d);if(b)r.pl.push(R.pt(s,b.d))}}});
@@ -2145,16 +2171,24 @@ NET.build=function(D,G){
   /* ---- the walking graph ---- */
   const P=N.ped,pn=(p,dn,sec,k,dir)=>{const n={id:P.nodes.length,p:[p[0],p[1]],dn,sec,k,dir,adj:[]};P.nodes.push(n);return n};
   const pe=(kind,a,b,pts,ex)=>{const e=seg(Object.assign({id:P.edges.length,kind,a,b,pts,n:0,wait:0},ex||{}));P.edges.push(e);return e};
-  for(const l of walk){const pts=l.pts.map(p=>[p[0],p[1]]),a=pn(pts[0],l.from,l.sec,l.k,mul(dirStart(l),-1)),b=pn(last(l),l.to,l.sec,l.k,dirEnd(l));pe('walk',a,b,pts,{w:l.w||2,sec:l.sec})}
+  for(const l of walk){const pts=l.pts.map(p=>[p[0],p[1]]),a=pn(pts[0],l.from,l.sec,l.k,mul(dirStart(l),-1)),b=pn(last(l),l.to,l.sec,l.k,dirEnd(l));pe('walk',a,b,pts,{w:l.w||2,sec:l.sec,k:l.k})}
   const ends={};for(const n of P.nodes)if(n.dn!=null)(ends[n.dn]=ends[n.dn]||[]).push(n);
   for(const dn in ends){const E=ends[dn],deg=degOf(dn),done={};
-    if(deg<=1){for(const n of E){n.term=1;P.terms.push(n)}continue}
+    if(deg<=1){if(!(D.nodes[dn]&&D.nodes[dn].on))for(const n of E){n.term=1;P.terms.push(n)}continue}
     const link=(a,b)=>{const key=min(a.id,b.id)+'-'+max(a.id,b.id);if(done[key])return;done[key]=1;const d=dist(a.p,b.p);
       pe('link',a,b,d<0.3?[a.p,b.p]:bez(a.p,add(a.p,mul(a.dir,d*0.35)),add(b.p,mul(b.dir,d*0.35)),b.p,max(3,ceil(d/1.5))))};
     for(const a of E){let best=null,bd=30;const same=E.find(b=>b!==a&&b.sec!==a.sec&&b.k===a.k&&deg===2);
       if(same){link(a,same);continue}
       for(const b of E)if(b.sec!==a.sec){const d=dist(a.p,b.p);if(d<bd){bd=d;best=b}}if(best)link(a,best)}
   }
+  // the point on the walking graph nearest p (within reach, on an edge ok() allows): that edge is cut there and the new node returned
+  const tie=(p,reach,ok)=>{let be=null,bd=reach,bs=0;for(const e of P.edges){if(e.kind==='cross'||(ok&&!ok(e)))continue;const q=polyProj(e.pts,e.cum,p);if(q.dist<bd){bd=q.dist;be=e;bs=q.s}}
+    if(!be)return null;if(bs<0.4)return be.a;if(bs>be.len-0.4)return be.b;
+    const m=pn(polyAt(be.pts,be.cum,bs),null),b=be.b,full=be.pts,cm=be.cum,ln=be.len;be.pts=cut(full,cm,0,bs);be.b=m;seg(be);pe(be.kind,m,b,cut(full,cm,bs,ln),{w:be.w,sec:be.sec,k:be.k});return m};
+  // a path end joined to a road's footpath (node.on, Roads tool): linked to that footpath where it stands, or to the nearest paving
+  for(const dn in ends){const o=D.nodes[dn]&&D.nodes[dn].on;if(!o)continue;for(const n of ends[dn]){
+      const m=tie(n.p,8,e=>e.kind==='walk'&&e.sec===o.sec&&e.k===o.k)||tie(n.p,5,e=>e.kind==='walk'&&e.sec!==n.sec);
+      if(m)pe('link',n,m,[n.p,m.p]);else N.issues.push('A path joined to a footpath does not reach it.')}}
   // crossings (Intersection Marking): each end joins the nearest footpath, path or other crossing end
   let X=[];try{if(typeof MARKS!=='undefined'&&MARKS.crossings)X=MARKS.crossings(G)||[]}catch(err){N.issues.push('Crossings could not be read: '+err.message)}
   const xn=[];
@@ -2612,7 +2646,7 @@ DRAW.all=()=>{
       const cls=a.t==='bike'||b.t==='bike'||a.t==='bus'||b.t==='bus'?'m-edge':a.dir!==b.dir?'m-centre':'m-dash';lines+='<path class="'+cls+'" d="'+pth(R.edge(a.k,1))+'"/>'}
     // trees in planted strips, each a pure function of where it stands
     for(const st of xs){if(!M.TYPES[st.t].plant||st.w<1)continue;for(let s=R.s0+4,i=0;s<R.s1-3;s+=8.5,i++){const p=R.prof(s).find(q=>q.k===st.k);if(!p||p.w<1)continue;
-        const c=R.at(s,(p.d0+p.d1)/2);if(cuts.some(q=>pip(c,q)||q.some(v=>dist(v,c)<1.5)))continue;const t=PLANT.tree(id+st.k+i,c[0],c[1],'street',min(3.4,p.w/2+1.7));if(t){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}}}
+        const c=R.at(s,(p.d0+p.d1)/2);if(cuts.some(q=>pip(c,q)||q.some((v,i)=>{const w=q[(i+1)%q.length],u=sub(w,v),t=clamp(dot(sub(c,v),u)/(dot(u,u)||1),0,1);return dist(c,add(v,mul(u,t)))<3.2})))continue;const t=PLANT.tree(id+st.k+i,c[0],c[1],'street',min(3.4,p.w/2+1.7));if(t){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}}}
   }
   for(const t of DRAW.scatter(G)){sh+=DRAW.shade(t);can+=treeUse(t.x,t.y,t.r,t.sp,0,t.op)}
   J.layer('L-road').innerHTML=road+up+(kerb?KERB.draw(kerb):'')+'<g id="auto-lines">'+lines+'</g>';
