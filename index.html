@@ -1335,7 +1335,8 @@ const ACC={
     road:{n:'entry road',hw:3,fl:2.4,bay:5.8,fd:1,ent:1},emerg:{n:'emergency access',hw:3,fl:0.5,bay:3.5},cp:{n:'car park entrance'}},
   // (as: the kind of opening a generated place gives an access of its own, whatever kind of trips it makes: an entry road, an apartment crossover)
   dim:p=>ACC.KIND[p.as||p.t]||ACC.KIND.entry,
-  list(D,base){const L=[];(base&&base.prot||[]).forEach((p,i)=>{if(p.t!=='tree'&&!p.off&&p.road)L.push({id:'p'+i,t:p.t,as:p.as,road:p.road,side:p.side<0?-1:1,s:p.s,half:ACC.dim(p).hw+ACC.dim(p).fl})});
+  list(D,base){const L=[];(base&&base.prot||[]).forEach((p,i)=>{if(p.t!=='tree'&&!p.off&&p.road){const q=p.k?protAt(D,p):p;      // (where this design has it: the place is shared with the design as it was before an edit)
+    L.push({id:'p'+i,t:p.t,as:p.as,road:q.road,side:p.side<0?-1:1,s:q.s,half:ACC.dim(p).hw+ACC.dim(p).fl})}});
     for(const p of D.drives||[])L.push({id:p.id,t:p.t,road:p.road,side:p.side,s:p.s,half:ACC.dim(p).hw+ACC.dim(p).fl});
     for(const cp of D.parks||[])for(const a of cp.acc||[])if(a.road)L.push({id:a.id,t:'cp',road:a.road,side:a.side<0?-1:1,s:a.s,half:cpAccDim(a).hw+0.8});return L},
   // the strips between the property on one side and the nearest traffic lane, from the property outwards; lane: that lane's own index
@@ -1398,7 +1399,7 @@ const ACC={
       res.err=c.cut?(c.p.t==='drive'?'That would cut a driveway off from the street':c.p.t==='emerg'?'Emergency vehicles must be able to leave here':c.p.t==='cp'?'That would cut a car park entrance off from the street':'That would block a building entrance'):'That would stand in front of '+an(ACC.dim(c.p).n);{const R=G.roads[c.p.road];if(R)res.at=[{p:ptAt(R,c.p.s,c.p.side*4),r:3}]}return res}
     return res},
   // after an edit has been built: true when it may stand. Otherwise the reason
-  allow(before){const o=ACC.settle(A.D,A.G,before);ACC.at=o.at||null;if(o.err)return o.err;if(o.n)rebuild();ACC.moved=o.n?o:null;return''}
+  allow(before){const o=ACC.settle(A.D,A.G,before);placeRemap(A.D,{prot:(A.base.prot||[]).filter(p=>p.k)});ACC.at=o.at||null;if(o.err)return o.err;if(o.n)rebuild();ACC.moved=o.n?o:null;return''}
 };
 /* ---------- Junction: road construction ----------
    The base network: draw a road, insert a node on one, join two roads at a node, delete a road, move a node, shape an alignment, reorder
@@ -1406,9 +1407,14 @@ const ACC={
    the result, so nothing here draws or routes anything itself. Stations move with their road: whatever was placed keeps its place. */
 const lenOf=r=>polyLen(alignment(r.pts,r.rad).pts);
 // (road, station) pairs fixed by the place itself (driveways, entrances, street trees) follow splits and joins through D.remap
+// where an access of the place is in this design: where the place has it, or where the player has moved it to (D.mv: its key and its station on
+// the street as it was), on whichever section of the street that is now
+function protAt(D,p){if(p.road0==null){p.road0=p.road;p.s0=p.s}let road=p.road0,s=p.k&&D.mv&&D.mv[p.k]!=null?D.mv[p.k]:p.s0;const own=s;for(const m of D.remap||[])if(road===m.from&&s>=m.s0&&s<m.s1){road=m.to;s+=m.ds}return{road,s,own}}
 function placeRemap(D,base){
-  if(!base||!base.prot)return;const M=D.remap||[];
-  for(const p of base.prot){if(p.road0==null){p.road0=p.road;p.s0=p.s}let road=p.road0,s=p.s0;for(const m of M)if(road===m.from&&s>=m.s0&&s<m.s1){road=m.to;s+=m.ds}p.road=p.off?null:road;p.s=s}
+  if(!base||!base.prot)return;
+  for(const p of base.prot){const q=protAt(D,p);p.road=p.off?null:q.road;p.s=q.s;
+    // (what lies behind the property line goes along the street with it: h0 is where that began when the access stood at hs)
+    if(p.h&&p.k){if(!p.h0){p.h0=p.h;p.hs=p.hs==null?q.own:p.hs}const r=q.own!==p.hs&&roadOf(D,q.road);p.h=r?add(p.h0,mul(unit(sub(r.pts[r.pts.length-1],r.pts[0])),q.own-p.hs)):p.h0}}
 }
 const BIG=1e9;
 // What a junction holds about one of its roads (who gives way, corner radii, turns, hook turns, signal steps) when that road is another
@@ -6165,7 +6171,8 @@ function lotKind(t){
   return'civic';
 }
 // light = the place only (thumbnails): skips the reference build of the original street
-function createScenario0(id,light){
+// mv: accesses the player has moved (protAt): the place is laid out round them where they are now
+function createScenario0(id,light,mv){
   const L=levelOf(id),D=newDesign(L.id),rnd=rng(hash(L.id)+5),o=L.opt,lay=L.layout;
   const lk={};(L.locks.match(/[WENS]\d+/g)||[]).forEach(t=>{lk[t[0]]=+t.slice(1)});
   // the scenario is composed for an iPad landscape screen: the map boundary is the screen edge at full zoom-out
@@ -6272,8 +6279,8 @@ function createScenario0(id,light){
     const R=G.roads[p.road];if(p.s<R.sA+3||p.s>R.sB-3)return null;
     return p;
   };
-  if(ST)base.prot=cp(ST.prot);
-  base.ground=sceneGround(L,G,base,rnd,{bx:base.bounds[2],by:base.bounds[3],xN,xS,hasN,hasS,toRoad,MW,SW,ST});
+  if(ST)base.prot=cp(ST.prot).map((p,i)=>{if(p.t!=='tree'&&p.t!=='drive'){p.k='a'+i;MOVE.put(p,mv)}return p});
+  base.ground=sceneGround(L,G,base,rnd,{bx:base.bounds[2],by:base.bounds[3],xN,xS,hasN,hasS,toRoad,MW,SW,ST,mv});
   // where a drive or a front path of the place meets the street: its footprint, carried on a little past both ends
   base.open=[];for(const m of base.ground.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"[^>]*fill="url\(#(?:plaza|drivefinish)\)"/g)){const x=+m[1],y=+m[2],w=+m[3],h=+m[4];if(min(w,h)>6.2||max(w,h)<4)continue;const a=w>h?1:0,b=w>h?0:1;base.open.push([[x-a,y-b],[x+w+a,y-b],[x+w+a,y+h+b],[x-a,y+h+b]])}
   for(const rl of base.rail)for(let i=1;i<rl.pts.length;i++){const a=rl.pts[i-1],b=rl.pts[i],u=unit(sub(b,a)),n=mul([-u[1],u[0]],3.5);base.open.push([add(a,n),add(b,n),sub(b,n),sub(a,n)])}
@@ -6606,7 +6613,10 @@ function placeFront(c,G,base,m){
   const xOf=q=>ptAt(G.roads[q.road],q.s,0)[0],north=q=>{const P=G.roads[q.road].m.pts;return(P[P.length-1][0]>P[0][0])===(q.side<0)};
   c.prot=base.prot.filter(q=>q.t!=='tree'&&G.roads[q.road]&&main(G.roads[q.road])&&north(q)===c.north&&xOf(q)>c.eL(fy)-0.5&&xOf(q)<c.eR(fy)+0.5);
   if(!m.ST){const kind=(PLACE[c.lbl]||[])[0],a=max(c.eL(fy),-m.bx)+(c.stL?SPLAY+7:9),b=min(c.eR(fy),m.bx)-(c.stR?SPLAY+7:9),x=kind==='works'||kind==='yard'?(a+b)/2:kind==='hall'||kind==='flats'||kind==='campus'?(c.stL||c.railL?b:a):null,nr=x!=null&&b-a>6?cpNearRoad(G,[x,fy-dir*0.3]):null;
-    if(nr&&nr.dist<3&&main(G.roads[nr.road])){const q={t:/FIRE|HOSPITAL|CLINIC/.test(c.lbl)?'emerg':'entry',road:nr.road,s:nr.s,side:nr.side};if(kind!=='yard')base.prot.push(q);c.prot.push(q)}}
+    if(nr&&nr.dist<3&&main(G.roads[nr.road])){const q={t:/FIRE|HOSPITAL|CLINIC/.test(c.lbl)?'emerg':'entry',road:nr.road,s:nr.s,side:nr.side};if(kind!=='yard'){q.k='c'+c.i;MOVE.put(q,m.mv);base.prot.push(q)}c.prot.push(q)}}
+  // how far along the frontage each of them may be moved: clear of the corners, of a platform, and of the block next door
+  // (where the place itself has it is always allowed)
+  {const a=max(c.eL(fy),-m.bx)+(c.stL?SPLAY+7:c.railL?10:c.edL?6.5:5),b=min(c.eR(fy),m.bx)-(c.stR?SPLAY+7:c.railR?10:c.edR?6.5:5);for(const q of c.prot)if(q.k){const x=xOf({road:q.road,s:q.s0});q.fr=[min(a,x),max(b,x),/hall|flats|campus/.test((PLACE[c.lbl]||[])[0])?1:0,c.lbl]}}
   c.ax=c.prot.map(xOf);GRND.line(c,G,m);
 }
 
@@ -6729,6 +6739,7 @@ function placeLay(p,c,base,G){
     // vehicles come in by an entry road at one end of the block, as at a hall: it runs to a set-down court with marked places, and the school stands at the other end
     const k={base,p,c,rnd,fy,dir,ax,yAt},e0=W0(F,h,1.4),sd=BLDG.side(k,F,e0,16),w=sd?(sd.s<0?[sd.lim,e0[1]]:[e0[0],sd.lim]):e0;
     if(sd){BLDG.way(k,'road');const end=min(h-2,F+(sd.bay?19:9)),cr=[[sd.x-3,-0.4,sd.x+3,end]];if(sd.bay)cr.push([sd.x-sd.s*3,5.6,sd.x-sd.s*(3+sd.bay),end]);BLDG.court(k,cr);if(sd.bay)BLDG.bays(k,sd.x-sd.s*(3+sd.bay),-sd.s,6,end-0.4);
+      BLDG.past(Object.assign({rect,bed},k),sd,e0,F-1,h-0.6);
       if(h-end>5){const xa=sd.s<0?e0[0]:sd.lim+0.8,xb=sd.s<0?sd.lim-0.8:e0[1];if(xb-xa>3){bed([[xa,yAt(end+1.4)],[xb,yAt(end+1.4)],[xb,yAt(h-0.6)],[xa,yAt(h-0.6)]],'mixed');for(let d=end+4;d<h-2;d+=7)p.tree((xa+xb)/2,yAt(d),min(2.6,(xb-xa)*0.4),floor(rnd()*3))}}}
     const W=w[1]-w[0],left=sd?sd.s>0:!c.edR||c.edL,bw=min(W,clamp(W*0.42,16,44)),b0=left?w[0]:w[1]-bw,D=min(o.dep||13,h-F-10.5),door=b0+bw/2,wg=min(11,bw*0.4),wd=h-F-D-1.6;
     claim(roof(b0,F,bw,D,{awn:2,awnW:12,solar:1}));
@@ -6924,6 +6935,10 @@ BLDG.bays=(k,x,s,d0,d1)=>{const n=floor((d1-d0)/2.6);if(n<1)return;const o=d0+(d
 // The way in for vehicles at the end of a block: a road 6 m wide from the access along the side of the lot, with parking places on the
 // building's side of it where the lot is wide enough. Returns what it takes: {x, s: which end it is at, lim: the building's side of it}
 BLDG.side=(k,F,e,min1)=>{const x=k.ax[0];if(x==null)return null;const s=x-e[0]<e[1]-x?-1:1,room=s<0?e[1]-x-3:x-3-e[0],bay=room-6.6>=min1?5:0;return{x,s,bay,lim:x-s*(3+(bay?bay+1.6:1.6))}};
+// The ground between that road and the end of the block, where the road does not run along the very edge of it: a garden, in as many parts
+// as it is long. Returns where it ends on the side of the block's end, for what is planted along there
+BLDG.past=(k,sd,e,d0,d1)=>{const a=sd.s<0?e[0]-(k.c.edL?0.6:0):sd.x+4.4,b=sd.s<0?sd.x-4.4:e[1]+(k.c.edR?0.6:0),W=b-a,H=d1-d0;if(W<4.6||H<5)return sd.x+sd.s*3.4;
+  const n=max(1,round(H/(max(W,9)*1.5)));for(let i=0;i<n;i++)GRND.court(k,[a,d0+H*i/n,b,d0+H*(i+1)/n],0,n>1?i%2:null);return sd.s<0?a:b};
 // The accesses of a block take the kind of opening its buildings need, and remember where the road or drive behind the property line
 // begins (h, and hn the way in from there): when the street draws back from the lot, the entry road or the crossover is carried on to it
 BLDG.way=(k,as)=>{k.c.prot.forEach((q,i)=>{q.as=as;q.h=[k.ax[i],k.fy];q.hn=[0,k.dir]})};
@@ -6947,7 +6962,7 @@ BLDG.kinds={
     if(svc&&rear){{/* goods come in at docks along the back wall, clear of the canopy and of the road down the side; behind them the yard */
       const R=P&&P.env,cx=R?sd.s>0?R[2]-6.5:R[0]+6.5:0;k.FILL.yard('trucks',[b[0]+1.2,D1+2.6,b[1]-1.2,h-0.4],{front:6.4,dock:R&&o.yard!=='rescue'&&h-D1>12?{x0:max(R[0]+0.6,sd.s<0?sd.x+3.6:-1e9),x1:min(R[2]-0.6,sd.s>0?sd.x-3.6:1e9),gap:[cx-5,cx+5],d:D1+0.4}:null})};k.fence(F,h,'mesh')}
     // what is left beside the road, beside the building and beside what lies behind it is planted
-    if(sd)k.wedge(4.2,svc&&rear?D1-0.6:D1,sd.s<0?sd.x-3.4:-1e3,sd.s<0?1e3:sd.x+3.4);
+    if(sd){const x=BLDG.past(k,sd,e,F-1.6,D1+(rear?0.6:0));k.wedge(4.2,svc&&rear?D1-0.6:D1,sd.s<0?x:-1e3,sd.s<0?1e3:x)}
     k.wedge(F,D1,sd&&sd.s<0?-1e3:env[0],sd&&sd.s>0?1e3:env[2]);if(rear&&(svc||back!=='garden'))k.wedge(D1+0.4,h,b[0],b[1])},
   flats(k){const{p,c,o,rnd,h,yAt,EM}=k,F=7,e=k.W0(F,h,1.6);k.lay(0,h+EM,ART.tex.slab);k.plat();
     // residents drive in by an entry road to the parking court down the side of the lot
@@ -6956,7 +6971,7 @@ BLDG.kinds={
     if(P)P.blds.forEach((B,i)=>{const n=BLDG.put(p,k.base,k,B);if(!i&&n!=null)k.claim(n)});
     k.strip(0.6,3.2,[[xm-3,xm+3]]);
     for(const y of P?P.yards:[]){const H=h-y[1],n=max(1,round(H/((y[2]-y[0])*1.5)));for(let i=0;i<n;i++)GRND.court(k,[y[0],y[1]+H*i/n,y[2],y[1]+H*(i+1)/n],0,n>1?i%2:null)}
-    if(sd){const end=h-2,cr=[[sd.x-3,-0.4,sd.x+3,end]];if(sd.bay)cr.push([sd.x-sd.s*3,5.6,sd.x-sd.s*(3+sd.bay),end]);BLDG.court(k,cr);if(sd.bay)BLDG.bays(k,sd.x-sd.s*(3+sd.bay),-sd.s,6,end-0.4);k.wedge(4.2,h,sd.s<0?sd.x-3.4:-1e3,sd.s<0?1e3:sd.x+3.4)}
+    if(sd){const end=h-2,cr=[[sd.x-3,-0.4,sd.x+3,end]];if(sd.bay)cr.push([sd.x-sd.s*3,5.6,sd.x-sd.s*(3+sd.bay),end]);BLDG.court(k,cr);if(sd.bay)BLDG.bays(k,sd.x-sd.s*(3+sd.bay),-sd.s,6,end-0.4);const x=BLDG.past(k,sd,e,F-1.6,h);k.wedge(4.2,h,sd.s<0?x:-1e3,sd.s<0?1e3:x)}
     k.wedge(6,h,sd&&sd.s<0?-1e3:w[0],sd&&sd.s>0?1e3:w[1])},
   works(k){const{p,c,o,what,rnd,h,ax,EM}=k,e=k.W0(1,h,2.4),e1=k.W0(1,h,0.6);for(const x of ax){if(x>e1[0]+3.7&&x<e[0]+4)e[0]=max(e1[0],x-4);if(x<e1[1]-3.7&&x>e[1]-4)e[1]=min(e1[1],x+4)}      // (as wide as it takes for each access to come into it)
     const at=ax.filter(x=>x>e[0]+3.6&&x<e[1]-3.6);k.lay(0,h+EM,ART.tex.lawn);
@@ -7131,7 +7146,7 @@ GRND.garden=(k,a,o)=>{const{p,c,rnd,base,yAt,h}=k,[xa,da,xb,db]=a,EM=6,H=db-da,W
 GRND.band2=(k,a)=>{const{p,rnd,c,yAt}=k,[xa,da,xb,db]=a,W=xb-xa,s0=spc(k,'park'),s1=(s0+2)%6;let n=floor(rnd()*4);for(let d=da+1;d<db-1.5;){const l=min(db-d-0.5,5+rnd()*7),rx=min(W/2-0.3,W>7?2.4+rnd()*1.4:3),x=W>7?xa+rx+0.4+rnd()*(W-2*rx-0.8):(xa+xb)/2;if(l<2.5)break;k.bed(GRND.blob(k,x,d+l/2,rx,l/2,(X,D)=>X>xa+0.2&&X<xb-0.2&&D>da+0.2&&D<db),['mixed','gc','bed','sh'][n++%4]);
     p.tree(x+(rnd()-0.5)*rx,yAt(d+l*0.35),min(3,1.5+rnd()*1.6,W*0.45),s0,-1);if(l>8)p.tree(x+(rnd()-0.5)*rx,yAt(d+l*0.8),min(2.6,1.3+rnd(),W*0.4),s1,-1);if(W>9&&rnd()<0.7)p.tree(x<(xa+xb)/2?xb-1.8:xa+1.8,yAt(d+l*0.6),1.5+rnd()*0.9,s1,-1);d+=l+1+rnd()*3}};
 // a court the building stands round (y: [x from, depth from, x to, depth to]; shut: walls on all four sides)
-GRND.court=(k,y,shut,st)=>{const{p,rnd,yAt,base}=k,m=shut?0.6:0.9,X=y[0]+m,W=y[2]-y[0]-2*m,d0=y[1]+m,H=y[3]-y[1]-(shut?2*m:m),X1=X+W,d1=d0+H,cx=X+W/2,cd=d0+H/2;if(W<3||H<3)return;const n=base._crt=(base._crt||0)+1,s=st!=null&&W<H*1.6?st:W<H*0.85?0:W<12?n%2:(n+hash(k.c.lbl))%3,sp=k.sp=[spc(k,'civic'),spc(k,'civic'),1],bd=(a,b,c,d,f)=>{if(c-a>0.8&&d-b>0.7){const r=0.35;k.bed([[a+r,b],[c-r,b],[c,b+r],[c,d-r],[c-r,d],[a+r,d],[a,d-r],[a,b+r]].map(q=>[q[0],yAt(q[1])]),f)}},Y=d=>n3(yAt(d)),T=(x,d,r,q)=>p.tree(x,yAt(d),r,q,-1);
+GRND.court=(k,y,shut,st)=>{const{p,rnd,yAt,base}=k,m=shut?0.6:0.9,X=y[0]+m,W=y[2]-y[0]-2*m,d0=y[1]+m,H=y[3]-y[1]-(shut?2*m:m),X1=X+W,d1=d0+H,cx=X+W/2,cd=d0+H/2;if(W<3||H<3)return;const n=k.c.crt=(k.c.crt||0)+1,s=st!=null&&W<H*1.6?st:W<H*0.85?0:W<12?n%2:(n+hash(k.c.lbl))%3,sp=k.sp=[spc(k,'civic'),spc(k,'civic'),1],bd=(a,b,c,d,f)=>{if(c-a>0.8&&d-b>0.7){const r=0.35;k.bed([[a+r,b],[c-r,b],[c,b+r],[c,d-r],[c-r,d],[a+r,d],[a,d-r],[a,b+r]].map(q=>[q[0],yAt(q[1])]),f)}},Y=d=>n3(yAt(d)),T=(x,d,r,q)=>p.tree(x,yAt(d),r,q,-1);
   if(W<8.5||H<5.6){k.rect(X,d0,W,H,ART.tex.field,0.8);const v=W<H;if(v){bd(X+0.4,d0+0.4,X+min(2,W*0.36),d1-0.4,'mixed');T(X+W*0.62,d0+H*0.32,min(2.4,W*0.34,H*0.3),sp[0]);if(H>9)T(X+W*0.66,d0+H*0.78,min(1.8,W*0.28),sp[1]);p.bench(X+W*0.66,yAt(d0+H*0.58),0,AU)}else{bd(X+0.4,d0+0.4,X1-0.4,d0+min(1.7,H*0.36),'mixed');T(X+W*0.27,d0+H*0.66,min(2.2,H*0.36,W*0.24),sp[0]);p.bench(X+W*0.62,yAt(d0+H*0.72),0,AU)}return}
   // the ways meet the walls all round; an open side meets the garden behind
   if(s===0){      // quarters: two ways that cross at a round with a tree or a basin, hedged beds in the corners
@@ -7893,7 +7908,7 @@ SIDE.art=s=>SIDE.right&&s?'<g class="side-art" transform="scale(-1 1)">'+s+'</g>
     const bb=b.bounds;b.bounds=[-bb[2],bb[1],-bb[0],bb[3]];
     for(const rl of b.rail||[])rl.pts.forEach(nx);
     for(const d of b.dests||[])if(d.side)d.side=-d.side;
-    for(const p of b.prot||[]){if(p.side)p.side=-p.side;if(p.d!=null)p.d=-p.d;if(p.h)p.h=[-p.h[0],p.h[1]];if(p.hn)p.hn=[-p.hn[0],p.hn[1]]}
+    for(const p of b.prot||[]){if(p.side)p.side=-p.side;if(p.d!=null)p.d=-p.d;if(p.h)p.h=[-p.h[0],p.h[1]];if(p.hn)p.hn=[-p.hn[0],p.hn[1]];if(p.h0)p.h0=[-p.h0[0],p.h0[1]];if(p.fr)p.fr=[-p.fr[1],-p.fr[0]].concat(p.fr.slice(2))}
     for(const pk of b.parks||[])(pk.bays||[]).forEach(nx);
     for(const u of b.units||[]){const m=q=>[-q[2],q[1],-q[0],q[3]];u.b=u.b.map(m);if(u.ways)u.ways=u.ways.map(m);if(u.plot)u.plot=m(u.plot)}
     if(b.asph)b.asph=b.asph.map(q=>[-q[2],q[1],-q[0],q[3]]);
@@ -7906,8 +7921,8 @@ SIDE.out=json=>SIDE.right?JSON.stringify(SIDE.flipD(JSON.parse(json))):json;
 SIDE.in=D=>SIDE.right&&D&&D.roads?SIDE.flipD(D):D;
 
 // The place as the engine is to build it. Thumbnails (light) are always the left-hand street on its own artwork.
-function createScenario(id,light){
-  const was=SIDE.right;SIDE.right=false;let sc;try{sc=createScenario0(id,light)}finally{SIDE.right=was}if(light)return sc;      // the place and its artwork are always made left-handed, then flipped
+function createScenario(id,light,mv){
+  const was=SIDE.right;SIDE.right=false;let sc;try{sc=createScenario0(id,light,mv)}finally{SIDE.right=was}if(light)return sc;      // the place and its artwork are always made left-handed, then flipped
   const b=was?SIDE.flipBase(sc.base):sc.base,D=was?SIDE.flipD(sc.D):sc.D;
   // what the original street stands on, and the references later designs are measured against, are taken again from the street as built
   b.resSig='';const fx=RESERVE.fixed;RESERVE.fixed=!b.free;
@@ -8132,6 +8147,34 @@ LOT.allow=before=>{const w=LOT.why(A.G);if(!w){const e=LOT.parks(A.D,A.G);if(!e)
   showBad(at);toast(w+'. Make the change smaller, or remove '+(keys.length>1?'them':'it'),{t:keys.length>1?'Remove them':'Remove it',go:()=>{if(snap()!==before)return;A.D=JSON.parse(after);A.D.clear=(A.D.clear||[]).concat(keys);rebuild();const e=LOT.parks(A.D,A.G);if(e&&e.err){A.D=JSON.parse(before);rebuild();toast(e.err);refreshUI();return}if(e)rebuild();pushUndo(before);refreshUI()}});refreshUI();return false};
 // A design made elsewhere, or before buildings were protected, opens as it is: what its roads stand on has been removed
 LOT.adopt=()=>{const G=A.G;if(!G.lot||!G.lot.hit.length)return;A.D.clear=(A.D.clear||[]).concat(G.lot.hit.map(i=>G.base.units[i].key));A.G=buildGeo(A.D,A.base);buildNet(A.G)};
+/* ---------- Junction: moving the ways in ----------
+   The entrance of a building or a yard can be moved along the building's own frontage. Where it is, is part of the design (D.mv: its key and
+   its station on the street as it was); everything else is worked out from that. The opening, its kerb returns, the zebra, the parking bays,
+   crossings, stops and street trees follow as for any access (ACC). Behind the property line the block is laid out again round it by the
+   code that laid it out at first: the drive and its court, the building beside it, planters, fences and gates, paths, trees and names. */
+const MOVE={
+  put(p,mv){p.s0=p.s;p.road0=p.road;if(mv&&mv[p.k]!=null)p.s=mv[p.k];p.hs=p.s},
+  sig:D=>JSON.stringify(Object.entries(D.mv||{}).sort()),
+  // what a place keeps when it is laid out again: its brief, its streets and traffic, and what later designs are measured against
+  KEEP:new Set('id level name kind brief hard free demand peds dests rail lock bounds goals weights fixJ periods budget prot noVert mix lim0 ref0 ref auto hour lib _res'.split(' ')),
+  // The place laid out as the design now has its accesses. True if that has changed. (While an access is being dragged the place waits.)
+  follow(){const b=A.base,D=A.D;if(!b||!b.prot||!b.units)return false;const g=MOVE.sig(D);if(g===(b.mvs||'[]')||IN.drag&&g!=='[]')return false;
+    const n=createScenario(b.id,0,D.mv).base;for(const k of Object.keys(b))if(!MOVE.KEEP.has(k)&&!(k in n))delete b[k];for(const k of Object.keys(n))if(!MOVE.KEEP.has(k))b[k]=n[k];b.mvs=g;
+    b.prot.forEach((p,i)=>{const q=n.prot[i];if(!q||q.k!==p.k)return;p.u=q.u;p.as=q.as;p.fr=q.fr;p.off=false;p.h=q.h0||q.h;p.hn=q.hn;p.hs=q.hs;p.h0=null});return true},
+  // the accesses that can be moved, and where each is taken hold of
+  list:G=>(G.base&&G.base.prot||[]).filter(p=>p.k&&p.fr&&!p.off&&G.roads[p.road]).map(p=>{const R=G.roads[p.road],j=jNear(R,p.s);return{k:p.k,p:ptAt(R,p.s,p.side<0?R.D[0][j]:R.D[R.D.length-1][j])}}),
+  // may this access stand at s of this road? (on its own frontage, with room beside it for the building, clear of corners, other ways in and
+  // protected trees)
+  ok(D,G,p,i,road,s){const R=G.roads[road],x=R&&ptAt(R,s,0)[0],[a,b,wide]=p.fr;if(R&&abs(s+K.home(D,road).off-p.s0)<0.13)return true;if(!R||x<a-0.01||x>b+0.01||wide&&max(x-a,b-x)<min(18,(b-a)*0.9))return false;
+    const q={id:'p'+i,t:p.as||p.t,road,side:p.side<0?-1:1,s};return ACC.fit(D,G,q,0)!=null&&!G.base.prot.some(t=>t.t==='tree'&&t.road===road&&t.side===p.side&&abs(t.s-s)<ACC.dim(p).hw+ACC.dim(p).fl+1)},
+  near(G,p,at){let o=null;for(const R of G.rl){if(K.home(G.D,R.id).id!==p.road0)continue;const q=polyProj(R.al,R.cum,at),d=dist(polyAt(R.al,R.cum,q.s).slice(0,2),at);if(!o||d<o.d)o={road:R.id,s:q.s,d}}return o},
+  args(k,at){const p=A.base.prot.find(q=>q.k===k),o=p&&MOVE.near(A.G,p,at);return o&&['accMove',{k,road:o.road,s:round(o.s*2)/2},()=>{const q=A.base.prot.find(z=>z.k===k);return'Entrance at '+q.s.toFixed(1)+' m'}]}
+};
+K.accMove=(D,G,a)=>{const L=G.base&&G.base.prot||[],i=L.findIndex(p=>p.k&&p.k===a.k),p=L[i];if(!p||p.off||!p.fr)return K.err('No entrance there');const R=G.roads[a.road];if(!R)return K.err('No street there');
+  for(let n=0;n<=120;n++)for(const g of n?[1,-1]:[1]){const s=f2(a.s+g*n*0.25);if(s<0||s>R.L||!MOVE.ok(D,G,p,i,a.road,s))continue;
+    const own=f2(s+K.home(D,a.road).off),mv=Object.assign({},D.mv);if(abs(own-p.s0)<0.13)delete mv[p.k];else mv[p.k]=own;if(Object.keys(mv).length)D.mv=mv;else delete D.mv;return{}}
+  return K.err('This entrance has to stay on the frontage of its own building, clear of corners and other entrances')};
+K.ops.accMove=K.accMove;
 /* ---------- Junction: editing operations ----------
    Build mode and the calming presets both go through the same few primitives: nodes on edges, strips between edges,
    cells with a treatment. A preset only inserts those things, so everything it makes can be edited afterwards. */
@@ -8141,7 +8184,7 @@ const A={D:null,base:null,def:null,G:null,sim:null,mode:'view',sub:'areas',sel:n
 const SF=()=>A.mode==='mark'||A.mode==='traffic';              // the two homes of what used to be Surface
 function rebuild(light){
   if(typeof DAY!=='undefined'&&A.base){A.base.hour=DAY.t;A.tsig=timedSig(A.D,DAY.t)}
-  devSync(A.D);A.G=buildGeo(A.D,A.base);buildNet(A.G);
+  const laid=MOVE.follow();devSync(A.D);A.G=buildGeo(A.D,A.base);buildNet(A.G);if(laid&&typeof renderGround==='function')renderGround();
   if(!light&&A.sim)A.sim.bind(A.G);
   if(typeof renderAll==='function')renderAll();
 }
@@ -11707,7 +11750,7 @@ function loadScenario(id,fresh,given){
   if(A.D.scn!==id||!A.D.roads)A.D=JSON.parse(A.d0);
   A.undo=[];A.redo=[];A.sel=null;A.bad=null;A.res=null;A.bl=null;A.D0=null;A.mode='view';
   for(const k in THUMB)delete THUMB[k];                  // the campaign pictures are several megabytes of drawing: not kept while a place is being played
-  A.G=buildGeo(A.D,A.base);buildNet(A.G);LOT.adopt();A.sim=new Sim(A.base,11);A.sim.bind(A.G);
+  MOVE.follow();A.G=buildGeo(A.D,A.base);buildNet(A.G);LOT.adopt();A.sim=new Sim(A.base,11);A.sim.bind(A.G);
   $('scn-name').textContent=(A.base.level.n?A.base.level.n+' · ':'')+A.base.name;
   renderGround();clearDyn();renderAll();fitView();refreshUI();saveLocal();
   for(let i=0;i<300;i++)A.sim.step(0.2);
@@ -11899,6 +11942,9 @@ KT.overlay=(H,dot,px)=>{
   // (a driveway of the player's own can be taken hold of where it was put, not only in its window)
   if(A.mode==='traffic'&&KT.tool==='drives'||A.mode==='build'&&!CS.on&&KT.road!=='draw')for(const d of D.drives||[]){const R=G.roads[d.road];if(!R)continue;const on=d.id===KT.drv,j=jNear(R,d.s),B=d.side<0?R.D[0][j]:R.D[R.D.length-1][j],w=ACC.way(R.m,d.side,d.s),hw=ACC.dim(d).hw,E=w.lane<0?B:d.side<0?R.D[w.lane][j]:R.D[w.lane+1][j],cut=!ACC.reach(D,R.m,d,G.cellT);
     s+='<path d="'+pth([ptAt(R,d.s-hw,B),ptAt(R,d.s+hw,B),ptAt(R,d.s+hw,E),ptAt(R,d.s-hw,E)],1)+'" class="o-edge'+(on?' sel':'')+(cut?' bad':'')+'"/>';const p=ptAt(R,d.s,B+d.side*2);s+=dot(p,on?10:7,'o-node'+(on?' on':''));H({kt:1,t:'kdrv',p,r:on?24:18,id:d.id,road:d.road})}
+  // (the ways in of the buildings, and of the car parks, can be taken hold of where they meet the footpath)
+  if(A.mode==='traffic'&&KT.tool==='drives'||A.mode==='build'&&!CS.on&&!KT.road){for(const q of MOVE.list(G)){s+=dot(q.p,8,'o-node');H({kt:1,t:'kway',p:q.p,r:20,k:q.k})}
+    for(const cp of D.parks||[])if(!(A.sel&&A.sel.t==='park'&&A.sel.id===cp.id))for(const a of cp.acc||[])if(a.rp){s+=dot(a.rp,8,'o-node');H({kt:1,t:'kpka',p:a.rp,r:20,id:cp.id,acc:a.id})}}
   if(A.mode==='traffic'&&KT.tool==='enforce')for(const d of D.dets||[]){const g=K.detGeo(G,d);if(!g)continue;const on=d.id===KT.det;s+='<path d="'+pth([g.a,g.b])+'" class="o-edge'+(on?' sel':'')+'"/>'+dot(g.p,on?10:7,'o-node'+(on?' on':''));H({kt:1,t:'kdet',p:g.p,r:on?24:18,id:d.id,road:d.road})}
   if(A.mode==='traffic'&&KT.tool==='check'&&A.sel&&A.sel.t==='junc'&&G.juncs[A.sel.j]&&G.juncs[A.sel.j].cands){
     // the chosen vehicle driven through every movement of this junction: its body at each step, red where it leaves the pavement
@@ -12250,7 +12296,7 @@ KT.hints=()=>{const t=KT.tool,sel=A.sel,JN=sel&&sel.t==='junc'?A.G.juncs[sel.j]:
   else if(t==='parking')L.push(['Tap','a parking lane to allow or ban parking there for the hours chosen']);
   else if(t==='routes')L.push(['Tap','a lane to see every way out it can reach']);
   else if(t==='enforce')L.push(['Tap','a device on the map to select it'],['Drag','its detection line along the street']);
-  else if(t==='drives')L.push(['Tap','a driveway on the map to select it'],['Drag','it along its frontage: bays, trees, crossings and stops make way']);
+  else if(t==='drives')L.push(['Tap','a driveway on the map to select it'],['Drag','it along its frontage: bays, trees, crossings and stops make way. The entrances of buildings and car parks move the same way']);
   else if(t==='check')L.push(['Tap','a finding to go to it'],['Tap','a junction to test its turns with a vehicle']);
   return L};
 KT.TMWIN={timed:'Timed traffic lights manager',manual:'Manual traffic lights',connector:'Lane connector',arrows:'Lane arrows',priority:'Priority signs',restrict:'Junction restrictions',speed:'Speed Limits - Kilometers per hour',vehicle:'Vehicle restrictions',parking:'Parking restrictions',routes:'Routing detector',enforce:'Cameras and displays',drives:'Driveways',check:'Design check',toggle:'Traffic lights'};
@@ -12758,14 +12804,14 @@ KT.fillAt=p=>{const L=A.G.mk?A.G.mk.fills:[];for(const band of[0,1])for(let i=L.
     if(free&&S.sel){KT.mkSel(null)}}
   return tap0(p)};
  const ov0=KT.overlay;KT.overlay=(H,dot,px)=>ov0(H,dot,px)+KT.mkOverlay(H,dot,px);
- const sd0=KT.startDrag;KT.startDrag=(h,p)=>{if(h.t==='kmp'||h.t==='kband'||h.t==='kdet'||h.t==='kdrv'){if(h.t==='kdet')KT.det=h.id;if(h.t==='kdrv')KT.drv=h.id;IN.drag={h,kt:1,before:snap(),p0:p,last:null,sel:A.sel};return true}return sd0(h,p)};
- const ar0=KT.args;KT.args=(d,p)=>{if(d.h.t==='kdrv'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),s=round(q.s*2)/2;return['driveSet',{id:d.h.id,s,side:q.d<0?-1:1},()=>{const w=(A.D.drives||[]).find(x=>x.id===d.h.id);return w?'At '+w.s.toFixed(1)+' m · '+ACC.tell(A.G,w):''}]}
+ const sd0=KT.startDrag;KT.startDrag=(h,p)=>{if(h.t==='kmp'||h.t==='kband'||h.t==='kdet'||h.t==='kdrv'||h.t==='kway'){if(h.t==='kdet')KT.det=h.id;if(h.t==='kdrv')KT.drv=h.id;IN.drag={h,kt:1,before:snap(),p0:p,last:null,sel:A.sel};return true}return sd0(h,p)};
+ const ar0=KT.args;KT.args=(d,p)=>{if(d.h.t==='kway')return MOVE.args(d.h.k,p);if(d.h.t==='kdrv'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),s=round(q.s*2)/2;return['driveSet',{id:d.h.id,s,side:q.d<0?-1:1},()=>{const w=(A.D.drives||[]).find(x=>x.id===d.h.id);return w?'At '+w.s.toFixed(1)+' m · '+ACC.tell(A.G,w):''}]}
    if(d.h.t==='kdet'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),s=round(q.s);return['detSet',{id:d.h.id,s,side:q.d<0?-1:1},()=>'At '+s+' m']}
    if(d.h.t==='kmp')return['mkMovePoint',{id:d.h.id,p,snap:max(0.5,10/A.view.k)},()=>'Point'];
    if(d.h.t==='kband'){const R=A.G.roads[d.h.road],q=polyProj(R.al,R.cum,p),s=round(q.s/KT.snap)*KT.snap;
      if(d.h.e==='mv'){const s0=round((q.s-d.h.len/2)/KT.snap)*KT.snap;return['mkSetFill',{id:d.h.id,set:{band:{s0,s1:s0+d.h.len,move:1}}},()=>'At '+(s0+d.h.len/2).toFixed(1)+' m']}
      return['mkSetFill',{id:d.h.id,set:{band:{[d.h.e]:s}}},()=>(d.h.e==='s0'?'Starts':'Ends')+' at '+s.toFixed(1)+' m']}return ar0(d,p)};
- const th0=KT.tapHandle;KT.tapHandle=h=>{if(h.t==='kcand'){KT.mkCandTap(h.c);return}if(h.t==='kmp'){KT.mkTap(h.p);return}if(h.t==='kband')return;if(h.t==='kdet'){KT.det=h.id;refreshUI();return}if(h.t==='kdrv'){KT.drv=h.id;if(A.mode!=='traffic'){setMode('traffic');KT.tool='drives'}refreshUI();return}return th0(h)};}
+ const th0=KT.tapHandle;KT.tapHandle=h=>{if(h.t==='kcand'){KT.mkCandTap(h.c);return}if(h.t==='kmp'){KT.mkTap(h.p);return}if(h.t==='kway'){toast('Drag this entrance along the street. Its drive, kerbs and planting follow');return}if(h.t==='kband')return;if(h.t==='kdet'){KT.det=h.id;refreshUI();return}if(h.t==='kdrv'){KT.drv=h.id;if(A.mode!=='traffic'){setMode('traffic');KT.tool='drives'}refreshUI();return}return th0(h)};}
 
 /* ---------- the calming library in the interface ---------- */
 KT.calmPlace=(a,loc,p)=>{
@@ -13467,7 +13513,7 @@ KS.dragTo=p=>{const d=CS.drag,L=CS.st,i=d.b,o=KS.at(0,d.s),u=unit(sub(KS.at(1,d.
   const e=$('chip'),l=IN.last||[0,0];e.style.display='';e.style.left=l[0]+16+'px';e.style.top=l[1]-40+'px';e.textContent=KS.NAME(L[i])+' '+L[i].w.toFixed(1)+' m'+(nx?' · '+KS.NAME(nx)+' '+nx.w.toFixed(1)+' m':'')+(CS.err?' · '+CS.err:'');e.style.background=CS.err?'var(--warn)':''};
 // The installed app: version, safe areas, offline cache with update prompt, and a backup of everything saved in this browser.
 // The single HTML file still runs on its own from disk; the offline cache only exists when it is served over https.
-const APP={v:'1.0',build:'2026-12-31.dev-9a48dd9',reg:null};
+const APP={v:'1.0',build:'2026-12-31.dev-3dfd86b',reg:null};
 APP.keys=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.indexOf(SAVE_V)===0)o[k]=localStorage.getItem(k)}}catch(e){}return o};
 APP.backup=()=>{saveLocal();return JSON.stringify({app:'junction',save:SAVE_V,version:APP.v,build:APP.build,keys:APP.keys()})};
 APP.restore=txt=>{let o;try{o=JSON.parse(txt)}catch(e){return'That is not a Junction backup'}
