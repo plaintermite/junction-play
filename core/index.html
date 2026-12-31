@@ -48,7 +48,7 @@ input,select{font:inherit;color:inherit}
 <button class="tb" data-tool="marks"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 12l8-8M12 20l8-8"/></svg>Intersection Marking</button>
 <button class="tb" data-tool="tm"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>Traffic Manager</button></div>
 <div id="toast"></div>
-<script>const J_BUILD={"version": "core-0.1", "commit": "ea84ee9", "built": "2026-12-31T05:11:43Z"};</script>
+<script>const J_BUILD={"version": "core-0.1", "commit": "5626645", "built": "2026-12-31T05:14:25Z"};</script>
 <script>/* 00_math.js */
 /* ---------- Junction: maths and polyline helpers (world units are metres, y points down) ---------- */
 const {PI,sin,cos,tan,atan2,sqrt,abs,min,max,floor,ceil,round,hypot,acos}=Math;
@@ -2235,7 +2235,7 @@ SIM.play=()=>{SIM.playing=true;SIM._last=0;const is=SIM.issues().join(' ');if(is
 SIM.pause=()=>{SIM.playing=false;tell()};
 SIM.toggle=()=>SIM.playing?SIM.pause():SIM.play();
 SIM.speed=k=>{SIM.k=k===undefined?(SIM.k===1?2:SIM.k===2?4:1):[1,2,4].indexOf(+k)>=0?+k:1;tell();return SIM.k};
-SIM.clear=()=>{SIM.veh=[];SIM.peds=[];SIM.pend={};draw();tell()};
+SIM.clear=()=>{SIM.veh=[];SIM.peds=[];SIM.pend={};refit();draw();tell()};
 SIM.restart=()=>{SIM.clear();SIM.t=0;SIM.done=0;SIM.sig={};SIM.uid=1;R=rng(SIM.seed);SIM._told='';tell()};
 SIM.demand=l=>{const order=['low','med','high'];if(l===undefined)l=order[(order.indexOf(SIM.level())+1)%3];if(l==='medium')l='med';if(!RATE[l])return;
   J.act('tm.demand',{level:l},D=>{D.tm=D.tm||{};D.tm.demand=D.tm.demand||{};D.tm.demand.level=l;return{ok:true}});tell();return l};
@@ -2378,7 +2378,7 @@ function refit(){
   const find=s=>s.kind==='lane'?n.lanes[s.id]:n.conn[s.id];
   SIM.veh=SIM.veh.filter(v=>{const r=v.route.map(find);if(r.some(s=>!s))return false;for(let i=0;i<r.length-1;i++){const a=r[i],b=r[i+1];if(a.kind==='lane'&&b.kind==='lane'?(a.left!==b&&a.right!==b):a.kind==='lane'?a.out.indexOf(b)<0:b!==a.to)return false}
     v.route=r;v.s=min(v.s,r[v.ri].len-0.01);v.go=null;r[v.ri].veh.push(v);return true});
-  const E={};for(const e of n.ped.edges)E[e.kind+':'+e.a.id+'-'+e.b.id]=e;
+  const E={};for(const e of n.ped.edges){e.n=0;e.wait=0;E[e.kind+':'+e.a.id+'-'+e.b.id]=e}
   SIM.peds=SIM.peds.filter(p=>{const path=p.path.map(h=>({e:E[h.e.kind+':'+h.e.a.id+'-'+h.e.b.id],rev:h.rev}));if(path.some(h=>!h.e))return false;p.path=path;p.s=min(p.s,path[p.pi].e.len);if(p.on)path[p.pi].e.n++;if(p.waiting)path[p.pi].e.wait++;return true});
   const is=SIM.issues().join(' ');if(SIM.playing&&is&&is!==SIM._told){SIM._told=is;J.ui.toast(is)}if(!is)SIM._told='';
 }
@@ -2412,7 +2412,7 @@ function drawCtl(g){
           :'<g transform="translate('+f2(x)+' '+f2(y)+')"><path d="M-.62 -.5H.62L0 .62Z" fill="#FFFDF5" stroke="#C8473C" stroke-width=".16" stroke-linejoin="round"/></g>'}}}
   if(SIM._ck!==key||!g.firstChild&&h){SIM._ck=key;g.innerHTML=h}
 }
-SIM.draw=draw;SIM._dbg={mayEnter,first,yields};
+SIM.draw=draw;
 function frame(ts){
   requestAnimationFrame(frame);if(!SIM.playing||!N()){SIM._last=0;return}
   const dt=SIM._last?min(0.05,(ts-SIM._last)/1000):0;SIM._last=ts;SIM._acc+=dt*SIM.k;let n=0;
