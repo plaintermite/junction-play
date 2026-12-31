@@ -48,7 +48,7 @@ input,select{font:inherit;color:inherit}
 <button class="tb" data-tool="marks"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 12l8-8M12 20l8-8"/></svg>Intersection Marking</button>
 <button class="tb" data-tool="tm"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>Traffic Manager</button></div>
 <div id="toast"></div>
-<script>const J_BUILD={"version": "core-0.1", "commit": "873bd5d", "built": "2026-12-31T05:08:34Z"};</script>
+<script>const J_BUILD={"version": "core-0.1", "commit": "ea84ee9", "built": "2026-12-31T05:11:43Z"};</script>
 <script>/* 00_math.js */
 /* ---------- Junction: maths and polyline helpers (world units are metres, y points down) ---------- */
 const {PI,sin,cos,tan,atan2,sqrt,abs,min,max,floor,ceil,round,hypot,acos}=Math;
@@ -1400,11 +1400,11 @@ const ROADS={
   /* ---- small contextual bar (the tool's own choices; nothing else lives here) ---- */
   bar(){
     let el=document.getElementById('rd-bar');if(!el){el=document.createElement('div');el.id='rd-bar';document.body.appendChild(el);
-      const st=document.createElement('style');st.textContent='#rd-bar{position:fixed;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:30;font:600 12px var(--ui,system-ui)}#rd-bar button{min-width:64px;height:44px;padding:0 10px;border-radius:12px;border:1px solid rgba(47,58,54,.14);background:rgba(246,247,246,.94);color:#2f3a36;font:inherit;box-shadow:0 1px 4px rgba(0,0,0,.08)}#rd-bar button.on{background:#2f7d6d;color:#fff}#rd-bar i{height:6px}'+
+      const st=document.createElement('style');st.textContent='#rd-bar{position:fixed;left:12px;top:calc(74px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;max-width:calc(100vw - 24px);gap:6px;z-index:4;font:600 12.5px var(--ui,system-ui)}#rd-bar button{min-width:58px;height:44px;padding:0 12px;border-radius:13px;border:1px solid rgba(47,58,54,.14);background:rgba(246,247,246,.94);color:#2f3a36;font:inherit;box-shadow:0 1px 4px rgba(0,0,0,.08)}#rd-bar button.on{background:#2f7d6d;color:#fff}#rd-bar i{width:6px}'+
         '.rd-p{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font:600 13px var(--ui,system-ui)}.rd-p label{display:flex;align-items:center;gap:6px;color:#6c7772}.rd-p input{width:84px;height:40px;font:600 16px var(--ui,system-ui);border:1px solid #dde1e0;border-radius:10px;padding:0 8px;text-align:right;background:#fff;color:#2f3a36}.rd-p button{height:40px;padding:0 12px;border-radius:10px;border:1px solid #dde1e0;background:#fff;font:inherit;color:#2f3a36}.rd-p button.on{background:#2f7d6d;color:#fff}.rd-p b{color:#2f3a36}.rd-p .warn{color:#c4685c}';
       document.head.appendChild(st)}
     if(J.tool!=='roads'){el.style.display='none';return}el.style.display='';
-    const b=(t,on,fn,id)=>'<button'+(id?' id="'+id+'"':'')+(on?' class="on"':'')+' onclick="'+fn+'">'+t+'</button>',d=RD.mode==='draw',s=J.sel;let h='';
+    const b=(t,on,fn,id)=>'<button'+(id?' id="'+id+'"':'')+(on?' class="on"':'')+' onpointerup="'+fn+'">'+t+'</button>',d=RD.mode==='draw',s=J.sel;let h='';
     h+=b('Select',!d,"ROADS.mode('sel')",'rd-sel')+b('Road',d&&RD.kind==='road',"ROADS.mode('draw','road')",'rd-road')+b('Path',d&&RD.kind==='path',"ROADS.mode('draw','path')",'rd-path');
     if(d){h+='<i></i>'+['straight','curve','free'].map(k=>b({straight:'Straight',curve:'Curved',free:'Freehand'}[k],RD.style===k,"RD.style='"+k+"';ROADS.bar()",'rd-'+k)).join('');if(RD.draw&&RD.draw.last)h+=b('Done',0,'ROADS.done()','rd-done')}
     else if(s&&s.kind==='sec'){h+='<i></i>'+b('+ Node',0,'ROADS.insertHere()','rd-ins');if(J.D.secs[s.id]&&J.D.secs[s.id].bend)h+=b('Straighten',0,"ROADS.straighten('"+s.id+"')",'rd-str');h+=b('Remove',0,'ROADS.remove()','rd-del')}
@@ -1419,8 +1419,8 @@ const ROADS={
     if(s.kind==='node'){const n=D.nodes[s.id];if(!n)return null;const S=rdSecsAt(D,s.id);
       h+='<b>'+(S.length>2?'Junction':S.length===2?'Section boundary':'End')+'</b>'+f('X',n.x,"ROADS.setNode('"+s.id+"','x',this.value)")+f('Y',n.y,"ROADS.setNode('"+s.id+"','y',this.value)");
       if(S.length===2){h+=f('Rotation °',n.rot||0,"ROADS.setRot('"+s.id+"',this.value)",1);
-        for(const q of S){const e=rdEndOf(q,s.id),m=rdOther(q,s.id),E=q.ends[e];h+=f('to '+m+' m',dist(rdP(n),rdP(D.nodes[m])),"ROADS.setDist('"+s.id+"','"+m+"',this.value)")+f('taper',E.taper||0,"ROADS.setEnd('"+q.id+"','"+e+"','taper',this.value)",0.5)+
-          '<button class="'+(E.ease==='lin'?'':'on')+'" onclick="ROADS.setEnd(\''+q.id+"','"+e+"','ease','"+(E.ease==='lin'?'s':'lin')+'\')">'+(E.ease==='lin'?'Straight':'Eased')+'</button>'}
+        S.forEach((q,i)=>{const e=rdEndOf(q,s.id),m=rdOther(q,s.id),E=q.ends[e];h+=f('Length '+(i+1),dist(rdP(n),rdP(D.nodes[m])),"ROADS.setDist('"+s.id+"','"+m+"',this.value)")+f('Taper '+(i+1),E.taper||0,"ROADS.setEnd('"+q.id+"','"+e+"','taper',this.value)",0.5)+
+          '<button class="'+(E.ease==='lin'?'':'on')+'" onclick="ROADS.setEnd(\''+q.id+"','"+e+"','ease','"+(E.ease==='lin'?'s':'lin')+'\')">'+(E.ease==='lin'?'Straight':'Eased')+'</button>'});
         const E=S[0].ends[rdEndOf(S[0],s.id)];      // (left and right as seen along the first section)
         h+=f('Left edge',E.eL||0,"ROADS.setEdge('"+s.id+"',0,this.value)")+f('Right edge',E.eR||0,"ROADS.setEdge('"+s.id+"',1,this.value)")}
       if(S.length<=2)h+='<button onclick="ROADS.remove()" id="rd-rm">Remove node</button>'}
@@ -1472,8 +1472,8 @@ function overlay(){
       h+='<path class="rd-l" d="'+pathS([pl,pr])+'"/>';
       const rp=add(pr,mul(u,26/J.view.k));H('rot',rp,{node:nid,c:rdP(n),u});h+=dot1(rp,9,'rd-h')+glyph(rp,'M-4 -3A5 5 0 1 1 -4 3');
       H('edge',pl,{node:nid,side:0,u:mul(u,-1)});H('edge',pr,{node:nid,side:1,u});h+=dot1(pl,7,'rd-h')+dot1(pr,7,'rd-h');
-      for(const t of S){const te=rdEndOf(t,nid),T=t.ends[te].taper||0,L=ROADS.len(t.id),ts=te==='a'?T:L-T,sn=ROADS.span(t.id,ts),tp=add(ROADS.at(t.id,ts,sn[1]),mul(inward(t.id,te),T?0:14/J.view.k));
-        const w=add(tp,mul(unit(sub(ROADS.at(t.id,ts,sn[1]),ROADS.at(t.id,ts,sn[0]))),16/J.view.k));H('taper',w,{sec:t.id,end:te});h+=dot1(w,8,'rd-h')+glyph(w,'M-4 0H4M2 -3L5 0L2 3')+(T?label(w,rdR(T)+' m',22):'')}}
+      for(const t of S){const te=rdEndOf(t,nid),T=t.ends[te].taper||0,L=ROADS.len(t.id),ts=te==='a'?T:L-T,sn=ROADS.span(t.id,ts),tp=add(ROADS.at(t.id,ts,sn[0]),mul(inward(t.id,te),T?0:14/J.view.k));
+        const w=add(tp,mul(unit(sub(pl,pr)),16/J.view.k));H('taper',w,{sec:t.id,end:te});h+=dot1(w,8,'rd-h')+glyph(w,'M-4 0H4M2 -3L5 0L2 3')+(T?label(w,rdR(T)+' m',22):'')}}
     if(S.length>2&&gn){      // a junction: each approach end, and each corner
       for(const a of gn.arms||[]){const sid=a.sec.id||a.sec,mid=a.cut?mix(a.cut[0],a.cut[1],0.5):ROADS.at(sid,endS(sid,a.end),0),on=s.kind==='end'&&s.sec===sid&&s.end===a.end;
         H('arm',mid,{sec:sid,end:a.end});h+=dot1(mid,on?11:9,'rd-h'+(on?' on':''))+(on?'':glyph(mid,'M-5 0H5M-2.5 -2.5L-5 0L-2.5 2.5M2.5 -2.5L5 0L2.5 2.5',a.u));
@@ -1528,7 +1528,7 @@ function move(e){
 }
 function up(e){
   const g=RD.grab;RD.grab=null;if(!g)return;
-  if(g.free){if(g.moved){const r=ROADS.freehand(g.free,[g.p0,pickOf(e)]);if(r&&r.ok&&r.secs.length)J.select({kind:'sec',id:r.secs[r.secs.length-1]})}else tap(e);J.redraw();return}
+  if(g.free){if(g.moved)ROADS.freehand(g.free,[g.p0,pickOf(e)]);else tap(e);J.redraw();return}
   const h=g.h;
   if(!g.moved){      // a handle tapped, not dragged
     if(h.type==='plus')ROADS.insertAt(h.sec,h.s);else if(h.type==='node')J.select({kind:'node',id:h.id});else if(h.type==='arm')J.select({kind:'end',sec:h.sec,end:h.end});else if(h.type==='corner')J.select({kind:'corner',node:h.node,key:h.key});
@@ -2221,7 +2221,7 @@ if(typeof VT==='undefined')window.VT={car:{cls:'car',len:4.4,w:1.9,acc:2.2,vmax:
   bus:{cls:'bus',len:11.5,w:2.5,acc:1.2,vmax:20},bike:{cls:'bike',len:1.8,w:0.7,acc:1,vmax:5.8},tram:{cls:'tram',len:23,w:2.5,acc:1,vmax:16}};
 if(typeof CARCOL==='undefined')window.CARCOL=['#EDB952','#E67661','#7CB7C6','#FCF9EC','#DC9575','#789AB0','#F8F3E4','#9BC0AF','#C3836D'];
 (function(){
-const RATE={low:180,med:420,high:780},PEDRATE={low:60,med:140,high:260},LEVELN={low:'Low',med:'Medium',high:'High'};      // vehicles an hour per approach; people an hour per footpath end
+const RATE={low:150,med:300,high:520},PEDRATE={low:50,med:110,high:200},LEVELN={low:'Low',med:'Medium',high:'High'};      // vehicles an hour per approach; people an hour per footpath end
 const MIX=[['car',0.8],['truck',0.05],['bus',0.04],['bike',0.11]],TP={S:3,L:2,R:1,U:0},YEL=3,ALLRED=1.5,BRAKE=3;
 const SIM={playing:false,k:1,t:0,seed:7,veh:[],peds:[],sig:{},uid:1,done:0,pend:{},_acc:0,_last:0,_els:new Map(),_pels:new Map(),_told:''};
 let R=rng(SIM.seed);
@@ -2262,7 +2262,7 @@ function spawnVeh(en){
   if(!route)return false;
   const first=route[0];for(const o of SIM.veh)if(segOf(o)===first&&o.s-o.len<T.len+3)return false;      // no room yet: it waits outside the map
   const nv={id:SIM.uid++,type,cls,len:T.len,w:T.w,acc:T.acc,vmax:T.vmax*(0.92+R()*0.16),col:CARCOL[floor(R()*CARCOL.length)],route,ri:0,s:min(T.len,first.len*0.5),v:min(first.speed,T.vmax)*0.8,
-    lat:[0,0],wait:0,stuck:0,from:en.node};SIM.veh.push(nv);first.veh.push(nv);return true;
+    lat:[0,0],wait:0,t0:0,stuck:0,from:en.node};SIM.veh.push(nv);first.veh.push(nv);return true;
 }
 // distance from the front of v to the front of the first vehicle ahead along its route, less that vehicle's length
 function leader(v,reach){
@@ -2285,7 +2285,7 @@ const strict=(a,o)=>{const n=N(),nd=n.nodes[a.node];if(!nd||nd.ctrl==='none'||nd
 function first(v,c){const nd=N().nodes[c.node];if(!nd)return true;const tk=nd.tok;
   if(tk&&SIM.t-tk.t<6&&!tk.v.gone){if(tk.v===v)return true;const sg=segOf(tk.v);if(sg.kind==='lane'&&sg.to===nd.id)return false}
   for(const A of Object.values(nd.arms))for(const l of A.ins){let u=null;for(const q of l.veh)if(!u||q.s>u.s)u=q;
-    if(u&&u!==v&&u.v<0.5&&l.len-u.s<6&&u.held==='yield'&&(u.wait>v.wait||(u.wait===v.wait&&u.id<v.id)))return false}
+    if(u&&u!==v&&u.v<0.5&&l.len-u.s<6&&u.held==='yield'&&(u.t0<v.t0-1e-6||(abs(u.t0-v.t0)<=1e-6&&u.id<v.id)))return false}
   nd.tok={v,t:SIM.t};return true}
 // may v, d metres short of the end of its lane, start along connection c? Returns '' or the reason it must wait
 function mayEnter(v,c,d){
@@ -2333,7 +2333,7 @@ function stepVeh(v,dt){
   const[gap,lv]=leader(v,60),A=T.acc,idm=(g,dv,s0)=>{const ss=s0+max(0,v.v*1.1+v.v*dv/(2*sqrt(A*BRAKE)));return 1-pow4(v.v/max(0.1,v0))-(ss/max(0.05,g))*(ss/max(0.05,g))};
   let a=A*(1-pow4(v.v/max(0.1,v0)));if(gap<1e8)a=min(a,A*idm(gap,v.v-lv,v.cls==='bike'?1:2));if(bar<1e8)a=min(a,A*idm(max(0.01,bar),v.v,0.4));
   a=max(a,-7);v.v=max(0,v.v+a*dt);if(bar<0.15&&v.v<1)v.v=0;if(gap<0.3)v.v=min(v.v,max(0,lv-0.5));
-  v.s+=v.v*dt;if(v.v<0.3)v.wait+=dt;else v.wait=0;if(sg.kind==='conn'&&v.v<1)v.stuck+=dt;else if(v.v>2||sg.kind!=='conn')v.stuck=0;
+  v.s+=v.v*dt;if(v.v<0.3){if(!v.wait)v.t0=SIM.t;v.wait+=dt}else v.wait=0;if(sg.kind==='conn'&&v.v<1)v.stuck+=dt;else if(v.v>2||sg.kind!=='conn')v.stuck=0;
   const k=Math.exp(-dt*1.6);v.lat=[v.lat[0]*k,v.lat[1]*k];
   while(v.s>=segOf(v).len){const cur=segOf(v),nxt=v.route[v.ri+1];if(!nxt){v.gone=1;SIM.done++;return}
     if(nxt.kind==='lane'&&cur.kind==='lane'){v.s=cur.len-0.01;v.v=0;break}      // (still waiting for a gap to change lane)
@@ -2480,8 +2480,12 @@ function arrow(l,P){const m=polyAt(l.pts,l.cum,l.len*0.5),t=[m[2],m[3]],r=rgt(t)
 TM.tap=function(e){
   const N=J.N;if(!N)return;const near=(p,r)=>{const s=W2S(p);return hypot(s[0]-e.sx,s[1]-e.sy)<(r||24)},n=nd();
   if(n){
-    for(const l of lanesIn())if(near(inPt(l))){TM.from=TM.from===l.id?null:l.id;J.overlay();panel();return}
-    if(TM.from)for(const l of lanesOut())if(near(outPt(l))){connect(TM.from,l.id);return}
+    // the nearest connection point under the finger (arriving and departing points of neighbouring lanes can be closer than a fingertip)
+    let hit=null,hd=26;const d=q=>{const z=W2S(q);return hypot(z[0]-e.sx,z[1]-e.sy)};
+    for(const l of lanesIn()){const x=d(inPt(l));if(x<hd){hd=x;hit={in:l}}}
+    if(TM.from)for(const l of lanesOut()){const x=d(outPt(l));if(x<hd){hd=x;hit={out:l}}}
+    if(hit&&hit.in){TM.from=TM.from===hit.in.id?null:hit.in.id;J.overlay();panel();return}
+    if(hit&&hit.out){connect(TM.from,hit.out.id);return}
     for(const A of Object.values(n.arms))if(A.ins.length&&(signMode(n)||n.ctrl==='signals')&&near(badgeAt(A),30)){armTap(A);return}
   }
   // something else: a junction, a map end, a section, or nothing
@@ -2838,8 +2842,7 @@ function onErr(d,src){
   R.diag.push({t:e.t,i:e.i,kind:'exception',action:o.where||o.name||o.act||null,outcome:'Internal exception',message:String(msg),stack:String(o.stack||(err&&err.stack)||'').slice(0,3000),source:src,tool:J.tool,sel:selId()});
   autoShot('exception',1);
 }
-function onToast(text){const e=R.lastToast=push('toast',{text:String(text).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)});
-  if(R.lastDiag&&e.t-R.lastDiag.t<800&&!R.lastDiag.shown)R.lastDiag.shown=e.text}       // the message the player saw for that refusal
+function onToast(text){const e=R.lastToast=push('toast',{text:String(text).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300)});}       // (a refusal's message is shown just before its act event: onAct links the two)
 function snap(why){const json=design();R.sinceSnap=0;R.snapT=T();if(json===R.lastSnap&&why==='periodic')return null;R.lastSnap=json;
   const s={name:'snapshots/'+pad(R.snaps.length+1)+'-'+why+'.json',t:T(),i:R.ev.length,why,json};R.snaps.push(s);push('snapshot',{name:s.name});return s}
 
